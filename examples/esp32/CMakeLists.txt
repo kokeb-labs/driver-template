@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The driver-template authors
 # =============================================================================
 # XMPL100 driver: ESP-IDF examples (ESP32-C6)
 # =============================================================================

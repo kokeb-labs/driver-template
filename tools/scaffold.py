@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The driver-template authors
 """Turn driver-template into a new chip driver or library (Python 3.9+, standard library only).
 
     python3 tools/scaffold.py --kind driver --name tmp117 --bus i2c --description "C++20 driver for ..."
@@ -122,7 +124,7 @@ MANAGED_FILES = {"CLAUDE.md", "docs/agent-context.md", "docs/knowledge-index.md"
                  "tests/check_doxygen.cmake", "tests/check_install.cmake",
                  "tests/check_version_copy.cmake", "tools/check_standalone.py", "tools/eval_order_check.py",
                  "tools/check_skills.py", "tools/check_layout.py", "tools/check_hardware.py", "tools/check_language.py",
-                 "tools/misra_lint.py", "tools/preflight.sh"}
+                 "tools/misra_lint.py", "tools/preflight.sh", "tools/check_license_headers.py"}
 # Inside those folders but the repository's own from the first commit.
 UNMANAGED_RE = re.compile(r"_config/Kconfig|cmake/[a-z0-9_]+_build_settings\.cmake")
 # The arguments the record keeps, in order; each is a scaffold option of the same name.
@@ -1558,6 +1560,9 @@ def selftest(only: str | None) -> int:
                 return 1
             if check_drift(out, fix=False) != 0:
                 print("a fresh scaffold drifts from the template")
+                return 1
+            if subprocess.run([sys.executable, "-I", str(out / "tools/check_license_headers.py")], cwd=out, check=False).returncode:
+                print("a fresh scaffold fails its own licence-header check")
                 return 1
             if (out / "examples/esp32").exists() != ("esp32" in a.platforms) or not (out / "examples/host").is_dir():
                 print("platforms: examples/esp32 missing or left over, or examples/host missing")

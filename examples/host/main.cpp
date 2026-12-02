@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The driver-template authors
 /**
  * @file main.cpp
  * @brief The XMPL100 driver on your PC: initialise a simulated chip and read the temperature.

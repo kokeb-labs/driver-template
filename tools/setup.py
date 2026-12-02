@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The driver-template authors
 """Set up a repository created from driver-template (Python 3.9+, standard library only).
 
     python3 tools/setup.py                       # in a terminal: asks for what it cannot infer

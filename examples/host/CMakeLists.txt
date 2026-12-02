@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The driver-template authors
 # =============================================================================
 # XMPL100 driver: host example (any PC, no hardware)
 # =============================================================================

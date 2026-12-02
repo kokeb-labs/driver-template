@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The driver-template authors
 /**
  * @file mock_xmpl100_bus.hpp
  * @brief SPI mock ports over the register model. The frame decoding here is the only bus-specific
