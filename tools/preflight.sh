@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The driver-template authors
 # Every check CI runs that can run on a workstation, in one command, before every push (the `verify` skill).
 # CI minutes are not for finding what this finds: push only when it ends with "0 failure(s)".
 #
@@ -234,6 +236,8 @@ step skills-selftest python3 -I tools/check_skills.py --selftest
 step skills python3 -I tools/check_skills.py --quiet
 step layout-selftest python3 -I tools/check_layout.py --selftest
 step layout python3 -I tools/check_layout.py --quiet
+step license-headers-selftest python3 -I tools/check_license_headers.py --selftest
+step license-headers python3 -I tools/check_license_headers.py --quiet
 step hardware-selftest python3 -I tools/check_hardware.py --selftest
 step hardware python3 -I tools/check_hardware.py --quiet
 # The C++ standard is declared once in driver.yml (`language:`) and agrees with the CMake files, clang-format, the

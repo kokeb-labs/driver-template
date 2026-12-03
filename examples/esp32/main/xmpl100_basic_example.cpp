@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The driver-template authors
 /**
  * @file xmpl100_basic_example.cpp
  * @brief Initialise the XMPL100 from the menuconfig values and log the temperature twice a second.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The driver-template authors
 /**
  * @file mock_xmpl100.hpp
  * @brief A register model of the XMPL100 for the host tests, plus the mock ports in

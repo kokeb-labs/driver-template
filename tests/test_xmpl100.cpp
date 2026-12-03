@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The driver-template authors
 /**
  * @file test_xmpl100.cpp
  * @brief Driver behaviour over the register model: lifecycle, configuration, measurement, port
