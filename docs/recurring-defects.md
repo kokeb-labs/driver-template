@@ -100,20 +100,40 @@ Question: "Which reads in this driver decide something, and is there a mutant th
 ### RD-03 Stuck or floating line accepted as data
 
 Rule: a reply a dead, shorted or floating line can produce (all zeros, all ones, the command echoed, one word
-repeated) is never a measurement or a ready status.
+repeated) is never a measurement or a ready status, and never a wrong part. The handbook's reply-validity rules apply:
+
+- R1. Never judge by value alone: a constant reply is evidence only where an *anchor* rules it out (0x0000 is a real
+  temperature, 0x00 a real idle status, 0xFF a real idle byte).
+- R2. Anchors, strongest first: an integrity check a constant line fails (a CRC with a non-zero init or xorout), a
+  fixed ID that is neither 0 nor all ones, fixed bits of both polarities in one read (checked with
+  `detail::AnchorHasBothPolarities` in a `static_assert`), an echo of something the host chose, a second read that
+  must differ.
+- R3. Three line patterns, not two: all zeros, all ones, and the reply equal to what was sent
+  (`detail::LinePattern`).
+- R4. A legal value that equals a line pattern gets one confirming anchor read, and only then.
+- R5. Order in every reply check: port failure, nothing received, line pattern, integrity, structure, identity, value.
+  The line pattern comes before the CRC: with CRC init 0 a zero frame passes.
+- R6. An identity verdict needs a stable reply: on a bus with no integrity check, `DeviceIdMismatch` needs the same
+  wrong ID twice; otherwise `InvalidReply`.
+- R7. A write-only part has no anchor and says so: "presence cannot be proven" on its Contract page.
 
 ```cpp
 // bad: an all-zero frame has a valid CRC for init 0x00, so 0 degC (or -200 degC after the offset) is returned
 auto t = DecodeTemperature(words);
-// good: reject by pattern before decoding, then plausibility-check the decoded value
-if (IsStuck(words)) { return Error::NoDevice; }
+// bad: any wrong ID is a wrong part, also the 0x00 of a dead line
+if (id != kChipId) { return fail(Error::DeviceIdMismatch, ...); }
+// good: the pattern first, against the anchor, with the evidence in the error context
+const Evidence line = detail::LinePattern(raw, kReadFill, 8U);
+if (line != Evidence::None) { return fail(Error::NoDevice, line, reg::kChipId, raw, kChipId, msg); }
 ```
 
 Hurts: a wrong value is returned as data, which downstream control trusts.
 Seen: ads9324 (review1 J3), tmc5160 (review1 M8), sfm (review3 M-A: the temperature path had no stuck check while
 the sample path had one). 3 drivers.
-Detection: `test`: one model fault per pattern (zeros, ones, echo, repeat) applied to every read function; a table
-test lists each public read function and the fault, so a new read function without a row fails.
+Detection: `test`: one model fault per pattern (zeros, ones, echo, repeat) applied to every read function, at
+start-up and mid-run, plus a legal 0x0000/0xFFFF value that must pass after its confirming read
+(`tests/test_line_faults.cpp`); a table test lists each public read function and the fault, so a new read function
+without a row fails.
 `review`: hardware-lessons-review 4. Question: "For each read path, which of the four patterns does the CRC pass,
 and which line in the code refuses it?"
 

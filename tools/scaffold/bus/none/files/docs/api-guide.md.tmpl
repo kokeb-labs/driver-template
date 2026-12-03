@@ -38,3 +38,7 @@ fault.
 
 A part without a data bus has no protocol, so this driver never returns `Timeout`, `Crc` or `Busy`. Every value it
 returns is on the [Contract](contract.md#errors) page.
+
+`LastErrorContext()` returns, with no I/O, what the driver knew at its last failure: the `Error`, the `Evidence`
+behind it, the value read (`observed`) against the value expected (`expected`) and a `sequence` number that moves
+on every failure. A success leaves it untouched. `docs/decode.json` names the numbers for a host decoder.

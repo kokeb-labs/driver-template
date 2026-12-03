@@ -27,9 +27,9 @@ xmpl100::Error StartCalibrated(MyPort& port) {
 // --8<-- [start:errors]
 const char* Describe(xmpl100::Error e) {
   switch (e) {
-  case xmpl100::Error::DeviceIdMismatch:
+  case xmpl100::Error::NoDevice:
     return "no sensor output on this channel";
-  case xmpl100::Error::DeviceFault:
+  case xmpl100::Error::OutOfRange:
     return "output open or shorted";
   default:
     return xmpl100::ToString(e);

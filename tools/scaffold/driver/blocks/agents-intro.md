@@ -1,3 +1,3 @@
 @REPO@: @DESCRIPTION_SENTENCE@ It follows the
-[Kokeb Labs engineering standard](https://github.com/kokeb-labs/.github/blob/main/standards/README.md)
-(agents: `standards/agents.md`, drivers: `standards/driver.md`).
+[Kokeb Labs handbook](https://kokeb-labs.github.io/handbook/)
+(agents: [Agents](https://kokeb-labs.github.io/handbook/standards/agents/), drivers: [Driver](https://kokeb-labs.github.io/handbook/standards/driver/)).

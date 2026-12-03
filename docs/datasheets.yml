@@ -59,7 +59,7 @@ topics:
     doc: ds
     section: 7.1 CHIP_ID and REV_ID
     page: 11
-    driver: "`EnsureInitialized()`, `GetRevision()`, `Error::DeviceIdMismatch`"
+    driver: "`EnsureInitialized()`, `GetRevision()`, `Error::NoDevice`, `Error::DeviceIdMismatch`"
     docs: [hardware, troubleshooting]
   - topic: Status flags
     doc: ds

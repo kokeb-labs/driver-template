@@ -133,7 +133,7 @@ public:
    * uninitialised and the next call starts again from the beginning.
    *
    * @return `Ok`, `InvalidArgument` (the stored configuration fails `Validate()`; no I/O), `Bus`
-   *         or `DeviceIdMismatch` (no self-test pulse).
+   *         or `NoDevice` (no self-test pulse).
    */
   Result<void> EnsureInitialized() noexcept;
 
@@ -187,15 +187,31 @@ public:
     return last_output_;
   }
 
+  /**
+   * @brief What the driver knew when it returned its last failure. No I/O.
+   *
+   * Every failed call writes it before it returns (the `Error`, the `Evidence` behind it, the
+   * value read and the value expected, a new `sequence`); a successful call leaves it untouched.
+   *
+   * @return The context; all zero (`sequence` 0) before the first failure.
+   */
+  [[nodiscard]] const ErrorContext& LastErrorContext() const noexcept {
+    return last_error_;
+  }
+
 private:
   Result<void> initialize() noexcept;
   Result<GpioSignal> readStable() noexcept;
   Result<GpioSignal> readOnce() noexcept;
+  /// The one place a failure is built: records the error context and returns the failure.
+  template <typename T = void>
+  Result<T> fail(Error error, Evidence evidence, uint32_t observed, uint32_t expected) noexcept;
 
   Port& port_;
   Config config_{};
   GpioSignal last_output_{GpioSignal::INACTIVE}; ///< The last OUT sample (GetLastOutput()).
   bool initialized_{false};
+  ErrorContext last_error_{}; ///< Written only by fail() (LastErrorContext()).
 };
 
 /** @} */

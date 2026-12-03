@@ -47,8 +47,10 @@ xmpl100::Error ArmOverTemperature(Sensor& sensor) {
 const char* Describe(xmpl100::Error e) {
   switch (e) {
   case xmpl100::Error::Bus:
+  case xmpl100::Error::NoDevice:
+    return "no chip answers: check the supply, the bus wiring and the chip select";
   case xmpl100::Error::DeviceIdMismatch:
-    return "check the bus wiring and the chip select or address";
+    return "another part answers: check the part fitted";
   case xmpl100::Error::DeviceFault:
     return "sensing element open or shorted: replace the part";
   case xmpl100::Error::Crc:
@@ -58,6 +60,20 @@ const char* Describe(xmpl100::Error e) {
   }
 }
 // --8<-- [end:errors]
+
+// --8<-- [start:context]
+void LogWhy(const Sensor& sensor, uint16_t& seen) {
+  // No I/O: a copy of what the driver knew at its last failure. Log it only when it is new.
+  const xmpl100::ErrorContext& c = sensor.LastErrorContext();
+  if (c.sequence != seen) {
+    seen = c.sequence;
+    std::printf("error %u evidence %u at 0x%04X: read 0x%08lX, expected 0x%08lX (%u tries)\n",
+                static_cast<unsigned>(c.error), static_cast<unsigned>(c.evidence),
+                static_cast<unsigned>(c.where), static_cast<unsigned long>(c.observed),
+                static_cast<unsigned long>(c.expected), static_cast<unsigned>(c.attempts));
+  }
+}
+// --8<-- [end:context]
 
 // --8<-- [start:deinit]
 void PowerDown(Sensor& sensor) {

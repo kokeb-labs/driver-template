@@ -1,5 +1,5 @@
 ---
-# clang-format and clang-tidy with the org configs in _config/ (standards/naming-and-style.md). The shared
+# clang-format and clang-tidy with the org configs in _config/ (handbook standards/naming-and-style/). The shared
 # workflow points the tools at _config/.clang-format and _config/.clang-tidy; the repository has no root copies.
 name: C++ lint
 

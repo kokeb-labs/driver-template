@@ -41,8 +41,12 @@ public:
 int main() {
   SilentPort port;
   xmpl100::XMPL100<SilentPort> sensor(port);
-  // No reply ever arrives, so EnsureInitialized() must time out: proof the template compiled and
-  // ran.
+  // No reply ever arrives, so EnsureInitialized() must fail with NoDevice, evidence Silence: proof
+  // the template compiled and ran.
   const auto r = sensor.EnsureInitialized();
-  return (r.error == xmpl100::Error::Timeout && xmpl100::GetDriverVersion()[0] != '\0') ? 0 : 1;
+  const bool silence = sensor.LastErrorContext().evidence ==
+                       static_cast<uint8_t>(xmpl100::Evidence::Silence);
+  return (r.error == xmpl100::Error::NoDevice && silence && xmpl100::GetDriverVersion()[0] != '\0')
+             ? 0
+             : 1;
 }

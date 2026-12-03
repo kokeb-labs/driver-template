@@ -13,11 +13,11 @@ int read_board_temperature(MyPort& port, float& celsius) {
   xmpl100::XMPL100<MyPort> sensor(port); // no I/O yet
 
   if (auto r = sensor.EnsureInitialized(); !r) { // 1. ADC up, t_ON, output in range
-    return static_cast<int>(r.error);            //    DeviceIdMismatch: wrong channel or no sensor
+    return static_cast<int>(r.error);            //    NoDevice: wrong channel or no sensor
   }
   const auto t = sensor.ReadTemperatureC(); // 2. 4 conversions averaged
   if (!t) {
-    return static_cast<int>(t.error); //    DeviceFault: output open or shorted
+    return static_cast<int>(t.error); //    OutOfRange: output open or shorted
   }
   celsius = t.value; // 3. degrees Celsius
   return 0;

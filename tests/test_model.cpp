@@ -53,6 +53,7 @@ static_assert(chip::kChipIdValue == xmpl100::kChipId && chip::kRevisionA == xmpl
 static_assert(chip::kResetTimeMaxUs == xmpl100::kResetTimeMaxUs);
 // The clear-on-read bits the driver latches are the ones the model clears on a STATUS read.
 static_assert(reg::kStatusClearOnRead == chip::kStatusPor);
+static_assert(reg::kStatusReserved == chip::kStatusReserved);
 // --8<-- [end:cross-check]
 
 // The two CRC-8 implementations agree on the datasheet's example and on edge values.

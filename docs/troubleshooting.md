@@ -25,17 +25,25 @@ The port reported a failure: either `EnsureInitialized()` returned `false` or a 
 2. Check the bus pins in your port against the board.
 3. With a logic analyser, check that the first frame (the soft-reset write to CTRL) appears on the bus.
 
-## EnsureInitialized returns DeviceIdMismatch
+## EnsureInitialized returns NoDevice
 
-CHIP_ID did not read `0xA1`. The chip answered with something else, or nothing answered.
+Nothing valid answered: the reply was one a dead, floating or looped line produces. `LastErrorContext()` says which
+(`evidence`), where (`where`, the register) and what was read (`observed`).
 
 <!-- scaffold:bus-troubleshooting -->
-| Read value | Likely cause | Fix |
-| --- | --- | --- |
-| `0x00` | SDO not connected, or CS_N not reaching the chip | Check SDO and CS_N continuity |
-| `0xFF` | SDO floating high, or the chip unpowered | Check VDD and that SDO is not pulled up hard |
-| Anything else | Wrong SPI mode, or a shifted bit | Use mode 0 or 3; check that CS_N stays low for the whole frame |
+| Evidence | Read | Likely cause | Fix |
+| --- | --- | --- | --- |
+| `LineLow` | `0x00` | SDO not connected, or CS_N not reaching the chip | Check SDO and CS_N continuity |
+| `LineHigh` | `0xFF` | SDO floating high, or the chip unpowered | Check VDD and that SDO is not pulled up hard |
+| `Loopback` | `0x3C`, the read fill | SDO shorted to SDI, or SDI not reaching the chip | Check the SDI and SDO wiring for a short |
 <!-- /scaffold:bus-troubleshooting -->
+
+## EnsureInitialized returns DeviceIdMismatch or InvalidReply
+
+`DeviceIdMismatch`: CHIP_ID read the same value other than `0xA1` twice, so another part answers; `observed` holds
+its ID. Check the part fitted. `InvalidReply`: the two CHIP_ID reads differed (a line with no pull, a wrong bus setting
+or a shifted bit), or STATUS had a reserved bit set. Check the bus settings on the [Hardware](hardware.md) page and
+the signal integrity.
 
 ## EnsureInitialized returns Timeout
 

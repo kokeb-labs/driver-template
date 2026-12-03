@@ -6,7 +6,9 @@ description: Move one submodule (here examples/esp32/scripts) to a release tag i
 # Bump a pin
 
 This repository pins one submodule: `examples/esp32/scripts` (kokeb-labs/espidf-tools), used only to build
-the ESP32 examples. Rules: `standards/release.md#pins-and-the-manifest` and the org CONTRIBUTING.md.
+the ESP32 examples. Rules: the handbook's
+[Release, pins and the manifest](https://kokeb-labs.github.io/handbook/standards/release/#pins-and-the-manifest)
+and the org CONTRIBUTING.md.
 
 1. Branch `chore/bump-espidf-tools-vX.Y.Z` from an up-to-date `main`.
 2. `git -C examples/esp32/scripts fetch --tags && git -C examples/esp32/scripts checkout vX.Y.Z`; pin to a tag,

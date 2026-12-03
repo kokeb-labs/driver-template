@@ -15,8 +15,8 @@ sanitizer and fuzz gates (the `first-push` skill). It says what it skipped becau
 `CXX_GCC`, `CXX_CLANG`, `CLANG_FORMAT`, `CLANG_TIDY`, `ARM_CXX`, `HANDBOOK_DIR` or `CI_TOOLS_DIR` to point at
 yours). Push only when it passes. `--container` also runs the ESP32 example builds (`esp32`) and the MISRA scan
 (`misra`) as CI does, and a first push requires both green; without Docker they are skipped by name and CI finds what
-they would have. CI minutes are not for finding a format, lint, MISRA or ESP32 build error. Fix everything it reports and push once, not once per finding. The steps
-below say what each check does and how to run it alone.
+they would have. CI minutes are not for finding a format, lint, MISRA or ESP32 build error. Fix everything it
+reports and push once, not once per finding. The steps below say what each check does and how to run it alone.
 
 1. Configure and build the host tests, doc snippets, compile-fail tests and the strict-dialect header checks:
    `cmake -S . -B build -DXMPL100_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build --parallel`.

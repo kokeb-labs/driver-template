@@ -22,7 +22,7 @@ are the datasheet's own (the printed page numbers).
 | Supply voltage and supply current | 5 Electrical characteristics | p. 5 | `Mode::Shutdown`, `Deinitialize()` | [Hardware](hardware.md) |
 | SPI mode, clock and register framing | 6.2 SPI interface | p. 8 | `SpiInterface`, `SpiPort`, every register access | [Hardware](hardware.md), [Porting](porting.md), [Architecture](architecture.md) |
 | Register map and reset values | 7 Register map | p. 11 | `inc/xmpl100_registers.hpp`, `Config{}` | [Configuration](configuration.md), [Architecture](architecture.md) |
-| Chip ID and silicon revision | 7.1 CHIP_ID and REV_ID | p. 11 | `EnsureInitialized()`, `GetRevision()`, `Error::DeviceIdMismatch` | [Hardware](hardware.md), [Troubleshooting](troubleshooting.md) |
+| Chip ID and silicon revision | 7.1 CHIP_ID and REV_ID | p. 11 | `EnsureInitialized()`, `GetRevision()`, `Error::NoDevice`, `Error::DeviceIdMismatch` | [Hardware](hardware.md), [Troubleshooting](troubleshooting.md) |
 | Status flags | 7.3 STATUS | p. 12 | `ReadStatus()`, `Status`, `Error::DeviceFault`, `Error::UnexpectedReset` | [API guide](api-guide.md), [Troubleshooting](troubleshooting.md) |
 | Conversion modes, output data rate and averaging | 7.4 CTRL; 7.5 CONFIG | p. 13 | `Config::mode`, `odr`, `averaging`, `SetMode()`, `TriggerOneShot()`, `MeasureOnceC()` | [Configuration](configuration.md), [API guide](api-guide.md) |
 | Temperature result format | 7.6 TEMP_MSB, TEMP_LSB and TEMP_CRC | p. 14 | `ReadRawTemperature()`, `ReadTemperatureC()` | [API guide](api-guide.md) |

@@ -63,10 +63,12 @@ jobs:
         run: python3 tools/check_standalone.py
       # The agent skills and the page agents read first name only files that exist; one source per header and SDK
       # code only in src/boundary/ (tools/check_layout.py); the hardware level, badge and evidence agree; the declared
-      # C++ standard (driver.yml language:) agrees with the CMake files, flags, workflows and README.
-      - name: Agent skills, source layout, hardware level and language standard
+      # C++ standard (driver.yml language:) agrees with the CMake files, flags, workflows and README; docs/decode.json
+      # matches the headers (tools/gen_decode.py).
+      - name: Agent skills, source layout, hardware level, language standard and decode file
         run: |
           python3 -I tools/check_skills.py
           python3 -I tools/check_layout.py
           python3 -I tools/check_hardware.py
           python3 -I tools/check_language.py
+          if [ -f tools/gen_decode.py ]; then python3 -I tools/gen_decode.py --check; fi

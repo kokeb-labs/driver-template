@@ -14,6 +14,7 @@
 #include <cstdint>
 
 #include "xmpl100_detail.hpp"
+#include "xmpl100_error_types.hpp"
 #include "xmpl100_version.h"
 
 /** @brief The XMPL100 driver: everything it declares lives here; internals in `detail`. */
@@ -28,21 +29,26 @@ namespace xmpl100 {
 /**
  * @brief Why a call failed. Every call of the driver returns one of these in its `Result`.
  *
- * Values 0 to 9 are the shared base set; chip-specific values start at 16. `[[nodiscard]]` on
- * the type: a function that returns a bare `Error` cannot have it ignored either (KB-CPP20-037).
+ * Values 0 to 12 are the shared base set (13 to 15 are reserved for it); chip-specific values start
+ * at 16. Every failure also leaves an `ErrorContext` behind (`XMPL100::LastErrorContext()`).
+ * `[[nodiscard]]` on the type: a function that returns a bare `Error` cannot have it ignored either
+ * (KB-CPP20-037).
  */
 enum class [[nodiscard]] Error : uint8_t {
-  // Base set: the same names and values in every driver of the org (standards/driver.md).
+  // Base set: the same names and values in every driver (handbook, Standards > Driver).
   Ok = 0,               ///< The call succeeded.
   NotInitialized = 1,   ///< `EnsureInitialized()` has not succeeded, or `Deinitialize()` ran since.
   InvalidArgument = 2,  ///< An argument or a `Config` field is out of range; nothing was sent.
   Bus = 3,              ///< A port hook returned `false`.
   Timeout = 4,          ///< The chip did not finish a reset or a conversion in the allowed time.
-  DeviceIdMismatch = 5, ///< CHIP_ID did not read `kChipId`: wrong chip, no chip or a wiring fault.
+  DeviceIdMismatch = 5, ///< CHIP_ID read the same other value twice: another part answers.
   Crc = 6,              ///< The CRC-8 of a temperature read did not match (CONFIG.CRC_EN = 1).
   Busy = 7,             ///< The chip is converting: a one-shot is pending or continuous mode runs.
   DeviceFault = 8,      ///< STATUS.FAULT is set: the sensing element is open or shorted.
   Unsupported = 9,      ///< The hook or silicon feature this call needs is absent.
+  NoDevice = 10,        ///< No valid answer: a stuck, floating or looped line, by the anchor.
+  InvalidReply = 11,    ///< An answer that breaks the protocol (reserved bits, unstable reads).
+  OutOfRange = 12,      ///< A valid reply holds a value outside the datasheet's range.
   // Chip-specific values start at 16; each one is returned by some call (tests/test_errors.cpp).
   UnexpectedReset = 16, ///< STATUS.POR is set: the chip reset since the start (brown-out).
 };
@@ -74,6 +80,12 @@ constexpr const char* ToString(Error error) noexcept {
     return "DeviceFault";
   case Error::Unsupported:
     return "Unsupported";
+  case Error::NoDevice:
+    return "NoDevice";
+  case Error::InvalidReply:
+    return "InvalidReply";
+  case Error::OutOfRange:
+    return "OutOfRange";
   case Error::UnexpectedReset:
     return "UnexpectedReset";
   default:
@@ -205,6 +217,12 @@ inline constexpr uint8_t kRevisionA = 0x10;
 inline constexpr uint8_t kRevisionB = 0x20;
 /// Temperature register resolution: 128 counts per degree Celsius (1 LSB = 0.0078125 °C).
 inline constexpr int32_t kCountsPerDegreeC = 128;
+/// Lowest result the chip produces, in counts: the sensing range's -55 °C (section 5) plus the
+/// lowest OFFSET, -8 °C (section 7.6). Anything below is not a measurement (`OutOfRange`).
+inline constexpr int32_t kResultMinCounts = (-55 - 8) * kCountsPerDegreeC;
+/// Highest result the chip produces, in counts: +150 °C (section 5) plus the highest OFFSET,
+/// +7.9375 °C (127 OFFSET counts of 8 result counts each).
+inline constexpr int32_t kResultMaxCounts = (150 * kCountsPerDegreeC) + (127 * 8);
 /// OFFSET register resolution: 16 counts per degree Celsius (1 LSB = 0.0625 °C).
 inline constexpr int32_t kOffsetCountsPerDegreeC = 16;
 /// Lowest alert threshold the driver accepts, in degrees Celsius.

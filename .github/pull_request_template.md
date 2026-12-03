@@ -22,7 +22,7 @@
 
 ## Standard
 
-- [ ] Follows the [Kokeb Labs engineering standard](https://github.com/kokeb-labs/.github/tree/main/standards),
+- [ ] Follows the [Kokeb Labs handbook](https://kokeb-labs.github.io/handbook/),
   or each deviation is listed here with the rule and its issue
 
 ## Checklist

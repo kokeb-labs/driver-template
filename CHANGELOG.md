@@ -8,6 +8,20 @@ version bump (a minor bump before 1.0).
 
 ### Added
 
+- **Error context and reply validity.** Three base `Error` values, the same in every driver: `NoDevice` (10, a
+  stuck, floating or looped line the anchor rules out), `InvalidReply` (11) and `OutOfRange` (12); 13 to 15 are
+  reserved. `inc/xmpl100_error_types.hpp` holds the shared vocabulary: `Evidence` (16 fixed values), the 16-byte
+  trivially copyable `ErrorContext`, and the constexpr helpers `detail::LinePattern()` (all zeros, all ones, the
+  reply equal to what was sent) and `detail::AnchorHasBothPolarities()`. `XMPL100::LastErrorContext()` returns what
+  the driver knew at its last failure (evidence, register, observed and expected field, attempts, a sequence
+  number); only the failure helper writes it, so a success costs nothing. The SPI read clocks out `kReadFill` (0x3C)
+  so a looped line is told apart. The driver checks the line pattern before the CRC, confirms a legal 0x0000/0xFFFF
+  result with one CHIP_ID read, and returns `DeviceIdMismatch` only for the same wrong ID twice. Tests in
+  `tests/test_line_faults.cpp`; the scaffold gives every bus overlay the same vocabulary and accessor.
+- **`tools/gen_decode.py`** writes `docs/decode.json` (the `Error` and `Evidence` names, the `ErrorContext` layout,
+  the registers, the version) from the headers; the preflight and CI check it is current, and the `release` skill
+  regenerates it and attaches it to the release.
+
 - **CI path filter.** A `changes` job in `.github/workflows/ci.yml` lists the files a pull request changes. A pull
   request that touches only documentation (`docs/`, figure models, Markdown, `_config/mkdocs.yml`, `_config/Doxyfile`)
   runs only the docs and the repository checks; the host tests, quality, cross-compile, MISRA, C++ lint and ESP32 jobs
@@ -18,6 +32,17 @@ version bump (a minor bump before 1.0).
   SPI here; the I2C and UART overlays ship their own, and the I2C overlay a `topology` figure of several devices by
   address). Every time and rate is a param citing the datasheet section and page; a number without a reference fails
   `kokeb-docs figures`. The skills and `docs/agent-context.md` say how to fill them. Needs ci-tools 1.27.0.
+
+### Changed
+
+- Links to the engineering standard point at the handbook (`https://kokeb-labs.github.io/handbook/`) instead of the
+  `kokeb-labs/.github` repository. RD-03 in `docs/recurring-defects.md` states the reply-validity rules R1 to R7.
+
+### Breaking
+
+- A dead or floating bus at start-up is `NoDevice`, not `DeviceIdMismatch`; a STATUS byte with reserved bits set is
+  `NoDevice` or `InvalidReply`; a result outside the chip's range is `OutOfRange`. The SPI read sends 0x3C instead of
+  0x00 while it clocks the reply in.
 
 ### Fixed
 

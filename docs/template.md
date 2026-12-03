@@ -3,7 +3,7 @@
 This repository is the starting point for every chip driver and standalone library of Kokeb Labs. It holds a
 complete, working driver for the **XMPL100**, a fictional example SPI temperature sensor, inside the full repository
 shell (build, tests, docs, CI, governance, agent skills), and a setup tool that turns it into your driver or library.
-Everything follows the [Kokeb Labs engineering standard](https://github.com/kokeb-labs/.github/tree/main/standards);
+Everything follows the [Kokeb Labs handbook](https://kokeb-labs.github.io/handbook/);
 this page says how the template maps onto it. The setup deletes this page (`docs/template.md`).
 
 ## Create a repository from it
@@ -77,7 +77,7 @@ settings an owner applies.
    header `<chip>_version.h`.
 2. **Organisation.** Links to the repository, its docs site and the organisation's discussions take `--org` and
    `--repo`; the copyright holder takes `--author`; `LICENSE` and the SPDX identifiers take `--license`. Links to the
-   standard (`kokeb-labs/.github`) and the shared workflows (`kokeb-labs/ci-tools/.github/workflows/<name>.yml@v1`)
+   handbook (`kokeb-labs.github.io/handbook`) and the shared workflows (`kokeb-labs/ci-tools/.github/workflows/<name>.yml@v1`)
    stay, and appear only in CI, governance and documentation files, never in code; `--selftest` checks that.
 3. **Bus.** For `i2c`, `uart`, `adc` or `none` it swaps in the port header (`inc/<name>_<bus>_interface.hpp`, with
    the standard hooks of that bus; `inc/<name>_gpio_interface.hpp` for `none`), the mock transport, the ports on the
@@ -119,7 +119,7 @@ Every Markdown line the description, the datasheet link or the names make longer
 ## The repository root
 
 The root holds only what GitHub or a tool requires there and what a reader looks for first
-([ADR-0011](https://github.com/kokeb-labs/.github/blob/main/standards/adr/0011-repository-root-layout.md)):
+([ADR-0011](https://kokeb-labs.github.io/handbook/standards/adr/0011-repository-root-layout/)):
 
 - Files: `README.md`, `LICENSE`, `CHANGELOG.md`, `CMakeLists.txt`, `AGENTS.md`, `CLAUDE.md`, `.gitignore`,
   `.gitmodules`.
@@ -139,7 +139,7 @@ manifest or a wrapper folder. `--selftest` fails when a scaffolded root holds an
 | `inc/xmpl100.hpp` | Umbrella header: the driver class `xmpl100::XMPL100<Port>`, constrained by the port concept; optional hooks detected by named `Declares*`/`Has*` concepts in `xmpl100::detail`; the register encoders as free `constexpr` functions with `static_assert`s | driver.md: Namespace, Lifecycle |
 | `inc/xmpl100_detail.hpp` | Compile-time helpers, each constrained by a concept: `detail::ExactHook` (exact hook matching, no conversion operator), `kAlwaysFalse` (`ClassType`), `ToUnderlying`, `IsEnumerator`/`EnumLast` (`Enumeration`), typed register fields `detail::Field` | C++20 profile |
 | `inc/xmpl100_spi_interface.hpp` | The CRTP base `SpiInterface<Derived>` (declares no hook), `CtrlPin`, `GpioSignal`, the exact `SpiPort` concept, the register framing on spans | driver.md: The port |
-| `inc/xmpl100_types.hpp` | `[[nodiscard]] Error` (base set 0 to 9, `UnexpectedReset` = 16), `Result<T>`, `ToString()`, `Config` with datasheet defaults and unit suffixes, presets with `static_assert`ed validity, `Validate()`, the `Resolution` strong type with `ToCounts()`/`ToCelsius()`, `CheckedConfig`, version getters | driver.md: Errors, Config |
+| `inc/xmpl100_types.hpp` | `[[nodiscard]] Error` (base set 0 to 12, `UnexpectedReset` = 16), `Result<T>`, `ToString()`, `Config` with datasheet defaults and unit suffixes, presets with `static_assert`ed validity, `Validate()`, the `Resolution` strong type with `ToCounts()`/`ToCelsius()`, `CheckedConfig`, version getters | driver.md: Errors, Config |
 | `inc/xmpl100_registers.hpp` | The register map with section references, typed fields, the CRC-8 with its check vectors | driver.md: layout |
 | `inc/xmpl100_kconfig.hpp`, `_config/Kconfig` | The only place `CONFIG_XMPL100_*` is read: `KconfigDefaults()` | driver.md: Config and Kconfig |
 | `inc/xmpl100_version.h.in` | Version header template, configured into the build tree | driver.md: Build |

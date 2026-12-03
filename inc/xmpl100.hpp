@@ -18,6 +18,7 @@
 #include <span>
 
 #include "xmpl100_detail.hpp"
+#include "xmpl100_error_types.hpp"
 #include "xmpl100_registers.hpp"
 #include "xmpl100_spi_interface.hpp"
 #include "xmpl100_types.hpp"
@@ -207,8 +208,10 @@ public:
    * the next call starts again from the beginning.
    *
    * @return `Ok`, `InvalidArgument` (the stored configuration fails `Validate()`; no I/O), `Bus`,
-   *         `Timeout` (reset did not finish), `DeviceIdMismatch`, or `Unsupported` (CRC asked for
-   *         on revision A).
+   *         `Timeout` (reset did not finish), `NoDevice` (CHIP_ID or STATUS read a stuck, floating
+   *         or looped line), `InvalidReply` (CHIP_ID differed between two reads, or STATUS had
+   *         reserved bits set), `DeviceIdMismatch` (the same other ID twice), or `Unsupported` (CRC
+   *         asked for on revision A).
    */
   Result<void> EnsureInitialized() noexcept;
 
@@ -230,14 +233,15 @@ public:
 
   /**
    * @brief Soft reset (CTRL.SOFT_RESET), then re-apply the current configuration.
-   * @return `Ok`, `NotInitialized`, `Bus`, `Timeout`, `DeviceIdMismatch` or `Unsupported`.
+   * @return `Ok`, `NotInitialized`, `Bus`, `Timeout`, `NoDevice`, `InvalidReply`,
+   *         `DeviceIdMismatch` or `Unsupported`.
    */
   Result<void> SoftReset() noexcept;
 
   /**
    * @brief Pulse RESET_N for `kResetPulseMinUs`, then re-apply the current configuration.
    * @return `Ok`, `NotInitialized`, `Unsupported` (the port has no `GpioSet()`), `Bus` (including
-   *         a failed pin write), `Timeout` or `DeviceIdMismatch`.
+   *         a failed pin write), `Timeout`, `NoDevice`, `InvalidReply` or `DeviceIdMismatch`.
    */
   Result<void> HardwareReset() noexcept;
 
@@ -286,7 +290,11 @@ public:
 
   /**
    * @brief Read and decode STATUS. Clears STATUS.POR on the chip.
-   * @return The status, or `NotInitialized` / `Bus`.
+   *
+   * The reserved bits 5..4 read 0 (section 7.3): all ones, or the read fill echoed back, is a dead
+   * or looped line (`NoDevice`); other reserved bits set are a corrupted reply (`InvalidReply`).
+   *
+   * @return The status, or `NotInitialized`, `Bus`, `NoDevice` or `InvalidReply`.
    */
   Result<Status> ReadStatus() noexcept;
 
@@ -294,10 +302,15 @@ public:
    * @brief Read the latest result in counts (1/128 °C), offset included.
    *
    * Checks STATUS first: FAULT gives `DeviceFault`; POR gives `UnexpectedReset` and leaves the
-   * driver uninitialised, so that `EnsureInitialized()` reconfigures the chip. With CRC enabled the
-   * CRC-8 of the result is checked.
+   * driver uninitialised, so that `EnsureInitialized()` reconfigures the chip. With CRC enabled an
+   * all-zero, all-ones or looped burst is `NoDevice` (the CRC rules those out), then the CRC-8 is
+   * checked. Without CRC, a result of 0x0000 or 0xFFFF is legal but also what a dead line reads:
+   * the driver then reads CHIP_ID once more and returns the result only when the chip answers
+   * (one extra transfer, only on those two values). A result outside `kResultMinCounts` to
+   * `kResultMaxCounts` is `OutOfRange`, never clamped.
    *
-   * @return The counts, or `NotInitialized`, `Bus`, `DeviceFault`, `UnexpectedReset` or `Crc`.
+   * @return The counts, or `NotInitialized`, `Bus`, `NoDevice`, `InvalidReply`, `DeviceFault`,
+   *         `UnexpectedReset`, `Crc`, `OutOfRange` or `DeviceIdMismatch` (the confirming read).
    */
   Result<int16_t> ReadRawTemperature() noexcept;
 
@@ -309,15 +322,20 @@ public:
 
   /**
    * @brief Start one conversion (mode `Shutdown` or `OneShot`).
-   * @return `Ok`, `NotInitialized`, `Busy` (continuous mode, or a conversion still running) or
-   *         `Bus`.
+   * @return `Ok`, `NotInitialized`, `Busy` (continuous mode, or a conversion still running),
+   *         `Bus`, `NoDevice` or `InvalidReply`.
    */
   Result<void> TriggerOneShot() noexcept;
 
   /**
    * @brief Wait for STATUS.DRDY, polling once per millisecond for at most
    * `Config::conversion_timeout_ms`.
-   * @return `Ok`, `NotInitialized`, `Timeout`, `DeviceFault` or `Bus`.
+   *
+   * A line stuck low reads STATUS 0x00 for ever, which looks like a conversion that never ends: at
+   * the end of the wait the driver reads CHIP_ID once, so a dead line is `NoDevice`, not `Timeout`.
+   *
+   * @return `Ok`, `NotInitialized`, `Timeout`, `DeviceFault`, `Bus`, `NoDevice`, `InvalidReply`
+   *         or `DeviceIdMismatch`.
    */
   Result<void> WaitDataReady() noexcept;
 
@@ -368,9 +386,24 @@ public:
    *
    * @param address A register address, 0 to `reg::kLastRegister`.
    * @return The register value, or `NotInitialized`, `InvalidArgument` (no such register; nothing
-   *         sent) or `Bus`.
+   *         sent), `Bus`, or for STATUS the errors of `ReadStatus()`.
    */
   Result<uint8_t> ReadRegister(uint8_t address) noexcept;
+
+  /**
+   * @brief What the driver knew when it returned its last failure. No I/O.
+   *
+   * Every failed call writes it, in one place, before it returns: the `Error`, the `Evidence`
+   * behind it, the register (`where`), the field read and the field expected, the transfers tried
+   * and a new `sequence`. A successful call leaves it untouched, so it costs nothing on the normal
+   * path; compare `sequence` with the value you saw before to know whether it is new. Which field
+   * `observed` holds for each kind of evidence is listed on the Contract page.
+   *
+   * @return The context; all zero (`sequence` 0) before the first failure.
+   */
+  [[nodiscard]] const ErrorContext& LastErrorContext() const noexcept {
+    return last_error_;
+  }
 
   /// @}
   /// @name Identification
@@ -392,7 +425,21 @@ private:
   Result<uint8_t> readRegister(uint8_t reg) noexcept;
   Result<uint8_t> readStatusByte() noexcept;
   Result<void> writeRegister(uint8_t reg, uint8_t value) noexcept;
-  Result<void> fail(Error error, const char* message) noexcept;
+  Result<void> checkIdentity() noexcept;
+  Result<int16_t> decodeTemperature(const std::array<uint8_t, 3>& bytes) noexcept;
+  /// The one place a failure is built: records the error context, logs `message` when it is not
+  /// null, and returns the failure.
+  template <typename T = void>
+  Result<T> fail(Error error, Evidence evidence, uint16_t where, uint32_t observed,
+                 uint32_t expected, const char* message) noexcept;
+  /// A failure with no reply behind it (a caller mistake or a state error): `Evidence::None`.
+  template <typename T = void>
+  Result<T> refuse(Error error) noexcept;
+  /// A failure of a register-bus access to `reg`, with the bus's reason.
+  template <typename T = void>
+  Result<T> busFailure(Error error, uint8_t reg) noexcept;
+  /// Log `message` and pass a failure an inner call already recorded up unchanged.
+  Result<void> passOn(Error error, const char* message) noexcept;
 
   /// STATUS reads after the t_RST wait before a reset counts as stuck.
   static constexpr uint32_t kResetPolls = 3U;
@@ -402,7 +449,9 @@ private:
   uint8_t revision_{0};
   uint8_t last_status_{0};    ///< The last STATUS byte read (GetLastStatusByte()).
   uint8_t latched_status_{0}; ///< Clear-on-read STATUS bits seen since ClearLatchedStatus().
+  uint8_t attempts_{1};       ///< Transfers behind the failure being built; reset by fail().
   bool initialized_{false};
+  ErrorContext last_error_{}; ///< Written only by fail() (LastErrorContext()).
 };
 
 /** @} */

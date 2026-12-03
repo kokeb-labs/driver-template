@@ -5,7 +5,7 @@ The one-time steps an org owner runs after creating a repository from the templa
 The scripts are in [`kokeb-labs/.github/org/`](https://github.com/kokeb-labs/.github/tree/main/org). Each one is a dry run
 unless given `--apply`; `--org` names the organisation (a driver lives in `kokeb-labs-drivers`, everything else in
 `kokeb-labs`) and `--repo` limits it to one repository. The rules behind them are in
-[repo-governance.md](https://github.com/kokeb-labs/.github/blob/main/standards/repo-governance.md).
+[Repository governance](https://kokeb-labs.github.io/handbook/standards/repo-governance/).
 
 ## 1. Create and scaffold
 
@@ -54,12 +54,12 @@ PY
 ## 4. Require the gate
 
 After the first CI run has produced the check `CI gate / gate`, add it to the repository's `main-review` ruleset as
-described in [The required check](https://github.com/kokeb-labs/.github/blob/main/standards/repo-governance.md#the-required-check).
+described in [The required check](https://kokeb-labs.github.io/handbook/standards/repo-governance/#the-required-check).
 
 ## 5. Wire it in
 
 Add the repository as a submodule or CMake dependency where it is consumed, in its own pin PR, then
-follow [checklists/new-driver.md](https://github.com/kokeb-labs/.github/blob/main/standards/checklists/new-driver.md).
+follow [the new-driver checklist](https://kokeb-labs.github.io/handbook/standards/checklists/new-driver/).
 
 ## 6. Going public and the first release candidate
 

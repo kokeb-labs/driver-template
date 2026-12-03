@@ -4,7 +4,8 @@
  * @file test_errors.cpp
  * @brief The `Error` enum follows the standard, and its values are returned by real calls.
  *
- * - The base set (0 to 9) has the names and values every driver of the org shares.
+ * - The base set (0 to 12) has the names and values every driver shares; 13 to 15 are reserved for
+ *   it. The `Evidence` values are fixed the same way.
  * - Every chip-specific value (16 and up) MUST be returned by some call: the enumerators are found
  *   through `ToString()` (-Wswitch keeps it complete), so a new value fails this test until a
  *   scenario below produces it.
@@ -29,8 +30,25 @@ static_assert(static_cast<int>(Error::Ok) == 0 && static_cast<int>(Error::NotIni
                   static_cast<int>(Error::DeviceIdMismatch) == 5 &&
                   static_cast<int>(Error::Crc) == 6 && static_cast<int>(Error::Busy) == 7 &&
                   static_cast<int>(Error::DeviceFault) == 8 &&
-                  static_cast<int>(Error::Unsupported) == 9,
-              "the base Error set has fixed values (standards/driver.md)");
+                  static_cast<int>(Error::Unsupported) == 9 &&
+                  static_cast<int>(Error::NoDevice) == 10 &&
+                  static_cast<int>(Error::InvalidReply) == 11 &&
+                  static_cast<int>(Error::OutOfRange) == 12,
+              "the base Error set has fixed values (handbook, Standards > Driver)");
+
+using xmpl100::Evidence;
+static_assert(
+    static_cast<int>(Evidence::None) == 0 && static_cast<int>(Evidence::PortFailure) == 1 &&
+        static_cast<int>(Evidence::NoAck) == 2 && static_cast<int>(Evidence::Silence) == 3 &&
+        static_cast<int>(Evidence::LineLow) == 4 && static_cast<int>(Evidence::LineHigh) == 5 &&
+        static_cast<int>(Evidence::Loopback) == 6 && static_cast<int>(Evidence::Repeat) == 7 &&
+        static_cast<int>(Evidence::Checksum) == 8 && static_cast<int>(Evidence::Structure) == 9 &&
+        static_cast<int>(Evidence::Identity) == 10 && static_cast<int>(Evidence::ReadBack) == 11 &&
+        static_cast<int>(Evidence::Range) == 12 && static_cast<int>(Evidence::Unstable) == 13 &&
+        static_cast<int>(Evidence::ChipStatus) == 14 && static_cast<int>(Evidence::Wait) == 15,
+    "the Evidence values are fixed and the same in every driver");
+static_assert(sizeof(xmpl100::ErrorContext) == 16U && xmpl100::kNoRegister == 0xFFFFU,
+              "the error context is the shared 16-byte record");
 
 namespace {
 
@@ -70,11 +88,32 @@ void RunScenarios() {
     xmpl100::XMPL100<MinimalPort> s(port);
     Record(s.EnsureInitialized().error);
   }
-  { // DeviceIdMismatch
+  { // DeviceIdMismatch: the same other ID on both reads
+    MinimalPort port;
+    port.state.chip.chip_id = 0x5A;
+    xmpl100::XMPL100<MinimalPort> s(port);
+    Record(s.EnsureInitialized().error);
+  }
+  { // NoDevice: CHIP_ID reads a stuck-low line
     MinimalPort port;
     port.state.chip.chip_id = 0x00;
     xmpl100::XMPL100<MinimalPort> s(port);
     Record(s.EnsureInitialized().error);
+  }
+  { // InvalidReply: CHIP_ID differs between the two reads
+    MinimalPort port;
+    port.state.chip.chip_id = 0x5A;
+    port.state.chip.chip_id_noise = 0x0F;
+    xmpl100::XMPL100<MinimalPort> s(port);
+    Record(s.EnsureInitialized().error);
+  }
+  { // OutOfRange: a result below what the chip can produce
+    MinimalPort port;
+    port.state.chip.temperature_counts = static_cast<int16_t>(-128 * 100); // -100 degC
+    xmpl100::XMPL100<MinimalPort> s(port);
+    if (s.EnsureInitialized().ok()) {
+      Record(s.ReadTemperatureC().error);
+    }
   }
   { // Crc
     MinimalPort port;
@@ -140,7 +179,7 @@ TEST_CASE("Every chip-specific Error value is returned by some call") {
                   xmpl100::ToString(e));
     }
     CHECK(seen || !required);
-    CHECK(v < 10 || v >= kFirstChipSpecific); // 10 to 15 are reserved for the base set
+    CHECK(v < 13 || v >= kFirstChipSpecific); // 13 to 15 are reserved for the base set
   }
   CHECK(enumerators >= 2);
 }

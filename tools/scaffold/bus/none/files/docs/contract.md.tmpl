@@ -2,7 +2,7 @@
 
 What the XMPL100 driver promises, what it needs, and the rules a caller follows.
 
-The driver inherits the [Kokeb Labs driver contract](https://github.com/kokeb-labs/.github/blob/main/standards/driver.md);
+The driver inherits the [Kokeb Labs driver contract](https://kokeb-labs.github.io/handbook/standards/driver/);
 this page states only what is specific to it.
 
 ## Promises
@@ -38,11 +38,22 @@ waits between its samples.
 | `NotInitialized` | 1 | Before `EnsureInitialized()` succeeded |
 | `InvalidArgument` | 2 | `Validate()` failed |
 | `Bus` | 3 | A pin read or write of the port failed |
-| `DeviceIdMismatch` | 5 | No self-test pulse on OUT at `EnsureInitialized()` (with `GpioSet()` only) |
 | `DeviceFault` | 8 | OUT changed between the samples of one reading |
 | `Unsupported` | 9 | `Sleep()` without `GpioSet()` |
+| `NoDevice` | 10 | No self-test pulse on OUT at `EnsureInitialized()` (with `GpioSet()` only) |
 
-`Timeout`, `Crc` and `Busy` are never returned.
+`Timeout`, `DeviceIdMismatch` (the part has no identity), `Crc`, `Busy`, `InvalidReply` and `OutOfRange` are never
+returned.
+
+Every failed call also leaves `LastErrorContext()`: the error, the `Evidence` behind it (`LineLow`, `LineHigh`,
+`Range`, `Unstable`, `PortFailure`, or `None` for a caller mistake), the value read and the value expected, and a
+new `sequence`; a successful call leaves it untouched.
+
+## Proof of presence
+
+The power-on self-test pulse is the anchor: with `GpioSet()` the driver power-cycles the part and OUT must assert
+inside t_POST. Without `GpioSet()` there is no second proof: presence cannot be proven, and the driver says so by
+accepting any stable level.
 
 ## Memory
 

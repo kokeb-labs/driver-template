@@ -34,10 +34,12 @@ public:
 int main() {
   NullPort port;
   xmpl100::XMPL100<NullPort> sensor(port);
-  // CHIP_ID reads 0, so EnsureInitialized() must fail with DeviceIdMismatch: proof the template
-  // compiled and ran.
+  // CHIP_ID reads 0, a stuck-low line, so EnsureInitialized() must fail with NoDevice and say so in
+  // the error context: proof the template compiled and ran.
   const auto r = sensor.EnsureInitialized();
-  return (r.error == xmpl100::Error::DeviceIdMismatch && xmpl100::GetDriverVersion()[0] != '\0')
+  const bool line_low =
+      sensor.LastErrorContext().evidence == static_cast<uint8_t>(xmpl100::Evidence::LineLow);
+  return (r.error == xmpl100::Error::NoDevice && line_low && xmpl100::GetDriverVersion()[0] != '\0')
              ? 0
              : 1;
 }

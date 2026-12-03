@@ -22,7 +22,8 @@ ctest --test-dir build --output-on-failure
 | --- | --- |
 | [`tests/test_xmpl100.cpp`](../tests/test_xmpl100.cpp) | Lifecycle, configuration, measurement, optional hooks, bus errors |
 | [`tests/fuzz/`](../tests/fuzz/fuzz_xmpl100.cpp) | The fuzz target; CTest replays its corpus (`xmpl100_fuzz_xmpl100_corpus`), see below |
-| [`tests/test_errors.cpp`](../tests/test_errors.cpp) | The base `Error` values are 0 to 9; every chip-specific value (16 and up) is returned by some call |
+| [`tests/test_errors.cpp`](../tests/test_errors.cpp) | The base `Error` values are 0 to 12 and the `Evidence` values fixed; every chip-specific value (16 and up) is returned by some call |
+| [`tests/test_line_faults.cpp`](../tests/test_line_faults.cpp) | Stuck-low, floating-high and looped lines at start-up and mid-run give `NoDevice` with their evidence; a legal 0x0000/0xFFFF passes after one confirming read; the line pattern is checked before the CRC; `LastErrorContext()` after each failure and untouched after a success |
 | [`tests/test_version.cpp`](../tests/test_version.cpp) | The version getters follow the generated header (also against a 9.8.7 probe) |
 | [`tests/test_kconfig.cpp`](../tests/test_kconfig.cpp) | `KconfigDefaults()` with and without `CONFIG_` values |
 | [`tests/compile_fail/`](../tests/compile_fail/port_without_delay.cpp) | Code that must not compile, each for its `EXPECT:` diagnostic: a port without `DelayUs()`, a `void GpioSet()`, a `DelayUs(uint16_t)`, a hook with a narrowed parameter or without `noexcept`, an invalid `CheckedConfig`, a class that is not a port |

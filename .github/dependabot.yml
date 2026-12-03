@@ -1,5 +1,5 @@
 ---
-# GitHub Actions updates (standards/repo-governance.md#dependabot). Submodules move by pin-bump PRs, and
+# GitHub Actions updates (handbook standards/repo-governance/#dependabot). Submodules move by pin-bump PRs, and
 # the reusable workflows are pinned to @v1, which Dependabot leaves alone.
 version: 2
 updates:

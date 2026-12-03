@@ -55,7 +55,7 @@ ALERT is not read by the driver. Wire it to an MCU interrupt and read STATUS (`R
 | SPI mode | 0 (CPOL = 0, CPHA = 0) or 3 |
 | Clock | Up to 10 MHz |
 | Bit order | MSB first |
-| Frame | First byte: bit 7 = 1 read, 0 write; bits 6..0 register address. Then the data bytes |
+| Frame | First byte: bit 7 = 1 read, 0 write; bits 6..0 register address. Then the data bytes; during a read the host clocks out `0x3C` (`kReadFill`), which the chip ignores and a looped line echoes |
 | Burst | The address auto-increments; the driver reads at most 4 bytes per frame |
 | Chip select | Low for the whole frame; the chip decodes the frame when CS_N rises |
 

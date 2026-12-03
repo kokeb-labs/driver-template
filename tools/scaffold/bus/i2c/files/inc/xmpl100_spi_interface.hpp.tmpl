@@ -107,6 +107,9 @@ namespace detail {
 
 /// Longest register burst the driver issues, in data bytes.
 inline constexpr std::size_t kMaxBurst = 4;
+/// What a looped line returns for a data byte. I2C has no full-duplex echo: a held SDA reads as all
+/// zeros, which `detail::LinePattern` reports as `LineLow` before it compares with this value.
+inline constexpr uint8_t kReadFill = 0x00;
 
 /// A burst size the register helpers accept: 1 to `kMaxBurst` bytes, checked at compile time.
 template <std::size_t N>
@@ -134,12 +137,13 @@ public:
   /// more than `kMaxBurst` bytes, `Bus` on a NACK or bus error.
   Error Read(uint8_t reg, std::span<uint8_t> out) noexcept {
     if (out.empty() || (out.size() > kMaxBurst)) {
-      return Error::InvalidArgument;
+      return failed(Error::InvalidArgument, Evidence::None, 0U, 0U);
     }
     const std::array<uint8_t, 1> pointer{reg};
-    return port_.WriteRead(address_, pointer.data(), pointer.size(), out.data(), out.size())
-               ? Error::Ok
-               : Error::Bus;
+    if (!port_.WriteRead(address_, pointer.data(), pointer.size(), out.data(), out.size())) {
+      return failed(Error::Bus, Evidence::PortFailure, 0U, 0U);
+    }
+    return Error::Ok;
   }
 
   /// Write `data.size()` consecutive registers from `reg`; the size is checked at compile time.
@@ -153,7 +157,7 @@ public:
   /// or more than `kMaxBurst` bytes, `Bus` on a NACK or bus error.
   Error Write(uint8_t reg, std::span<const uint8_t> data) noexcept {
     if (data.empty() || (data.size() > kMaxBurst)) {
-      return Error::InvalidArgument;
+      return failed(Error::InvalidArgument, Evidence::None, 0U, 0U);
     }
     std::array<uint8_t, 1U + kMaxBurst> frame{};
     frame[0] = reg;
@@ -161,12 +165,27 @@ public:
     for (std::size_t i = 0U; i < count; ++i) {
       frame[1U + i] = data[i];
     }
-    return port_.Write(address_, frame.data(), count + 1U) ? Error::Ok : Error::Bus;
+    if (!port_.Write(address_, frame.data(), count + 1U)) {
+      return failed(Error::Bus, Evidence::PortFailure, 0U, 0U);
+    }
+    return Error::Ok;
+  }
+
+  /// Why the last failed access failed; written only on failure, so read it right after one.
+  [[nodiscard]] const Reason& LastFailure() const noexcept {
+    return failure_;
   }
 
 private:
+  /// Keep the reason of a failure and return its error.
+  Error failed(Error error, Evidence evidence, uint32_t observed, uint32_t expected) noexcept {
+    failure_ = Reason{.evidence = evidence, .observed = observed, .expected = expected};
+    return error;
+  }
+
   Port& port_;
   uint8_t address_;
+  Reason failure_{};
 };
 
 } // namespace detail

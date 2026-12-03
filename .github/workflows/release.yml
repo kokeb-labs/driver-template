@@ -1,7 +1,7 @@
 ---
 # A vX.Y.Z (or vX.Y.Z-rc.N) release is published only after CI passed on the tagged commit: this runs when the CI
 # workflow finishes, and releases that run's firmware artifacts for the tag. Steps before tagging:
-# standards/release.md and .claude/skills/release.
+# handbook standards/release/ and .claude/skills/release.
 name: Release
 
 on:

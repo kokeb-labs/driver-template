@@ -244,6 +244,8 @@ step hardware python3 -I tools/check_hardware.py --quiet
 # -std flags, the workflows and the README (docs/language-standard.md).
 step language-selftest python3 -I tools/check_language.py --selftest
 step language python3 -I tools/check_language.py --quiet
+# docs/decode.json, the error names a host decoder reads, matches the headers (tools/gen_decode.py).
+[ -f tools/gen_decode.py ] && step decode-json python3 -I tools/gen_decode.py --check
 # The first-push gitlink: after `git add -A`, examples/esp32/scripts is a gitlink (mode 160000), not a missing or
 # empty folder (checked on a scratch copy of the index, the working tree's index is left alone).
 gitlink() {

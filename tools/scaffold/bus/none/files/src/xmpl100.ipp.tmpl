@@ -23,29 +23,29 @@ Result<void> XMPL100<Port>::EnsureInitialized() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::initialize() noexcept {
   if (Validate(config_) != Error::Ok) {
-    return Result<void>::Failure(Error::InvalidArgument);
+    return fail<void>(Error::InvalidArgument, Evidence::None, 0U, 0U);
   }
   if (!port_.EnsureInitialized()) {
     detail::Log(port_, LogLevel::Error, "xmpl100: the port could not configure the pins");
-    return Result<void>::Failure(Error::Bus);
+    return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
   }
   if constexpr (detail::HasGpioSet<Port>) {
     // Power-cycle through SHDN_N (t_SD), then sample OUT inside the self-test pulse (t_POST).
     if (!port_.GpioSet(CtrlPin::Enable, GpioSignal::INACTIVE)) {
-      return Result<void>::Failure(Error::Bus);
+      return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
     }
     detail::DelayUs(port_, kShutdownTimeUs);
     if (!port_.GpioSet(CtrlPin::Enable, GpioSignal::ACTIVE)) {
-      return Result<void>::Failure(Error::Bus);
+      return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
     }
     detail::DelayUs(port_, kSelfTestCheckUs);
     GpioSignal level = GpioSignal::INACTIVE;
     if (!port_.GpioRead(InPin::Out, level)) {
-      return Result<void>::Failure(Error::Bus);
+      return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
     }
     if (level != GpioSignal::ACTIVE) {
       detail::Log(port_, LogLevel::Error, "xmpl100: no self-test pulse on OUT: no part?");
-      return Result<void>::Failure(Error::DeviceIdMismatch);
+      return fail(Error::NoDevice, Evidence::LineLow, 0U, 1U); // OUT never rose
     }
     detail::DelayUs(port_, kSelfTestTimeMaxUs - kSelfTestCheckUs);
   } else {
@@ -64,7 +64,7 @@ Result<void> XMPL100<Port>::Deinitialize() noexcept {
   initialized_ = false;
   if constexpr (detail::HasGpioSet<Port>) {
     if (!port_.GpioSet(CtrlPin::Enable, GpioSignal::INACTIVE)) {
-      return Result<void>::Failure(Error::Bus);
+      return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
     }
   }
   return Result<void>::Success();
@@ -73,10 +73,10 @@ Result<void> XMPL100<Port>::Deinitialize() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::Sleep() noexcept {
   if (!initialized_) {
-    return Result<void>::Failure(Error::NotInitialized);
+    return fail<void>(Error::NotInitialized, Evidence::None, 0U, 0U);
   }
   if constexpr (!detail::HasGpioSet<Port>) {
-    return Result<void>::Failure(Error::Unsupported);
+    return fail<void>(Error::Unsupported, Evidence::None, 0U, 0U);
   } else {
     return Deinitialize();
   }
@@ -85,7 +85,7 @@ Result<void> XMPL100<Port>::Sleep() noexcept {
 template <SpiPort Port>
 Result<GpioSignal> XMPL100<Port>::ReadOutput() noexcept {
   if (!initialized_) {
-    return Result<GpioSignal>::Failure(Error::NotInitialized);
+    return fail<GpioSignal>(Error::NotInitialized, Evidence::None, 0U, 0U);
   }
   return readStable();
 }
@@ -102,7 +102,7 @@ Result<bool> XMPL100<Port>::IsOverTemperature() noexcept {
 template <SpiPort Port>
 Result<GpioSignal> XMPL100<Port>::ReadRawOutput() noexcept {
   if (!initialized_) {
-    return Result<GpioSignal>::Failure(Error::NotInitialized);
+    return fail<GpioSignal>(Error::NotInitialized, Evidence::None, 0U, 0U);
   }
   return readOnce();
 }
@@ -111,7 +111,7 @@ template <SpiPort Port>
 Result<GpioSignal> XMPL100<Port>::readOnce() noexcept {
   GpioSignal level = GpioSignal::INACTIVE;
   if (!port_.GpioRead(InPin::Out, level)) {
-    return Result<GpioSignal>::Failure(Error::Bus);
+    return fail<GpioSignal>(Error::Bus, Evidence::PortFailure, 0U, 0U);
   }
   last_output_ = level;
   return Result<GpioSignal>::Success(level);
@@ -131,7 +131,9 @@ Result<GpioSignal> XMPL100<Port>::readStable() noexcept {
       first = level;
     } else if (level != first) {
       detail::Log(port_, LogLevel::Warning, "xmpl100: OUT changed during a reading");
-      return Result<GpioSignal>::Failure(Error::DeviceFault);
+      return fail<GpioSignal>(Error::DeviceFault, Evidence::Unstable,
+                              static_cast<uint32_t>(detail::ToUnderlying(level)),
+                              static_cast<uint32_t>(detail::ToUnderlying(first)));
     } else {
       // The same level as the first sample: the reading holds so far.
     }
@@ -140,6 +142,22 @@ Result<GpioSignal> XMPL100<Port>::readStable() noexcept {
     }
   }
   return Result<GpioSignal>::Success(first);
+}
+
+template <SpiPort Port>
+template <typename T>
+Result<T> XMPL100<Port>::fail(Error error, Evidence evidence, uint32_t observed,
+                              uint32_t expected) noexcept {
+  // The only writer of last_error_: one 16-byte record per failure, nothing on success. The part
+  // has no registers, so `where` stays kNoRegister.
+  last_error_.observed = observed;
+  last_error_.expected = expected;
+  last_error_.where = kNoRegister;
+  last_error_.sequence = detail::NextSequence(last_error_.sequence);
+  last_error_.error = detail::ToUnderlying(error);
+  last_error_.evidence = detail::ToUnderlying(evidence);
+  last_error_.attempts = 1U;
+  return Result<T>::Failure(error);
 }
 
 } // namespace xmpl100

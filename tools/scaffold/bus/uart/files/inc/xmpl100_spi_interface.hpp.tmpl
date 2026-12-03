@@ -117,6 +117,9 @@ inline constexpr uint8_t kSync = 0xA5;
 inline constexpr uint8_t kReadFlag = 0x80;
 /// Reply to an accepted write.
 inline constexpr uint8_t kAck = 0x06;
+/// What a looped line returns for a data byte. On UART a looped TX reads the request back, whose
+/// sync byte passes but whose CRC fails; the bus reports it as `Crc`.
+inline constexpr uint8_t kReadFill = 0x00;
 /// Longest reply time of the chip, in milliseconds (datasheet t_REPLY).
 inline constexpr uint32_t kReplyTimeoutMs = 5;
 
@@ -142,11 +145,12 @@ public:
   }
 
   /// Read `out.size()` registers from `reg`. `InvalidArgument` (nothing sent) for 0 or more than
-  /// `kMaxBurst` bytes, `Bus` on a write error or bad sync, `Timeout` without a reply, `Crc` on a
-  /// corrupted reply.
+  /// `kMaxBurst` bytes, `Bus` on a write error, `NoDevice` without a reply (`Silence`) or with a
+  /// constant sync byte (`LineLow`, `LineHigh`), `InvalidReply` on another wrong sync byte, `Crc`
+  /// on a corrupted reply. The checks run in that order: a line pattern before the CRC.
   Error Read(uint8_t reg, std::span<uint8_t> out) noexcept {
     if (out.empty() || (out.size() > kMaxBurst)) {
-      return Error::InvalidArgument;
+      return failed(Error::InvalidArgument, Evidence::None, 0U, 0U);
     }
     const std::size_t len = out.size();
     if (const Error e = request(static_cast<uint8_t>(static_cast<uint32_t>(kReadFlag) | static_cast<uint32_t>(reg)), {}, len);
@@ -155,13 +159,14 @@ public:
     }
     std::array<uint8_t, 1U + kMaxBurst + 1U> reply{};
     if (!port_.Read(reply.data(), len + 2U, kReplyTimeoutMs)) {
-      return Error::Timeout;
+      return failed(Error::NoDevice, Evidence::Silence, 0U, static_cast<uint32_t>(len + 2U));
     }
-    if (reply[0] != kSync) {
-      return Error::Bus;
+    if (const Error e = checkSync(reply[0]); e != Error::Ok) {
+      return e;
     }
-    if (reg::Crc8(std::span{reply}.subspan(1U, len)) != reply[1U + len]) {
-      return Error::Crc;
+    const uint32_t crc = reg::Crc8(std::span{reply}.subspan(1U, len));
+    if (crc != static_cast<uint32_t>(reply[1U + len])) {
+      return failed(Error::Crc, Evidence::Checksum, reply[1U + len], crc);
     }
     for (std::size_t i = 0U; i < len; ++i) {
       out[i] = reply[1U + i];
@@ -180,19 +185,49 @@ public:
   /// `InvalidArgument` (nothing sent) for 0 or more than `kMaxBurst` bytes.
   Error Write(uint8_t reg, std::span<const uint8_t> data) noexcept {
     if (data.empty() || (data.size() > kMaxBurst)) {
-      return Error::InvalidArgument;
+      return failed(Error::InvalidArgument, Evidence::None, 0U, 0U);
     }
     if (const Error e = request(reg, data, data.size()); e != Error::Ok) {
       return e;
     }
     std::array<uint8_t, 2> reply{};
     if (!port_.Read(reply.data(), reply.size(), kReplyTimeoutMs)) {
-      return Error::Timeout;
+      return failed(Error::NoDevice, Evidence::Silence, 0U, 2U);
     }
-    return ((reply[0] == kSync) && (reply[1] == kAck)) ? Error::Ok : Error::Bus;
+    if (const Error e = checkSync(reply[0]); e != Error::Ok) {
+      return e;
+    }
+    if (reply[1] != kAck) {
+      return failed(Error::InvalidReply, Evidence::Structure, reply[1], kAck);
+    }
+    return Error::Ok;
+  }
+
+  /// Why the last failed access failed; written only on failure, so read it right after one.
+  [[nodiscard]] const Reason& LastFailure() const noexcept {
+    return failure_;
   }
 
 private:
+  /// Keep the reason of a failure and return its error.
+  Error failed(Error error, Evidence evidence, uint32_t observed, uint32_t expected) noexcept {
+    failure_ = Reason{.evidence = evidence, .observed = observed, .expected = expected};
+    return error;
+  }
+
+  /// The sync byte is the anchor of every reply: 0xA5 has bits of both polarities, so a line held
+  /// low or high fails it as `NoDevice`; any other wrong byte is `InvalidReply`.
+  Error checkSync(uint8_t sync) noexcept {
+    if (sync == kSync) {
+      return Error::Ok;
+    }
+    const Evidence line = LinePattern(sync, kReadFill, 8U);
+    if ((line == Evidence::LineLow) || (line == Evidence::LineHigh)) {
+      return failed(Error::NoDevice, line, sync, kSync);
+    }
+    return failed(Error::InvalidReply, Evidence::Structure, sync, kSync);
+  }
+
   /// One request frame; `data` is empty for a read, which sends only the count `len`.
   Error request(uint8_t cmd, std::span<const uint8_t> data, std::size_t len) noexcept {
     std::array<uint8_t, 3U + kMaxBurst + 1U> frame{kSync, cmd, static_cast<uint8_t>(len)};
@@ -203,12 +238,13 @@ private:
     frame[n] = reg::Crc8(std::span{frame}.subspan(1U, n - 1U));
     ++n;
     if (!port_.FlushInput() || !port_.Write(frame.data(), n)) {
-      return Error::Bus;
+      return failed(Error::Bus, Evidence::PortFailure, 0U, 0U);
     }
     return Error::Ok;
   }
 
   Port& port_;
+  Reason failure_{};
 };
 
 } // namespace detail
