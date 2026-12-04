@@ -4,7 +4,7 @@
  * @file test_errors.cpp
  * @brief The `Error` enum follows the standard, and its values are returned by real calls.
  *
- * Base values (0 to 9) MAY go unreturned: this GPIO-only driver never returns `Timeout`, `Crc` or
+ * Base values (0 to 12) MAY go unreturned: this GPIO-only driver never returns `Timeout`, `Crc` or
  * `Busy`, and its API guide says so. Every chip-specific value (16 and up) MUST be returned by some
  * call.
  */
@@ -20,8 +20,16 @@ using xmpl100_test::MinimalPort;
 
 static_assert(static_cast<int>(Error::Ok) == 0 && static_cast<int>(Error::Bus) == 3 &&
                   static_cast<int>(Error::DeviceIdMismatch) == 5 &&
-                  static_cast<int>(Error::Unsupported) == 9,
-              "the base Error set has fixed values (standards/driver.md)");
+                  static_cast<int>(Error::Unsupported) == 9 &&
+                  static_cast<int>(Error::NoDevice) == 10 &&
+                  static_cast<int>(Error::InvalidReply) == 11 &&
+                  static_cast<int>(Error::OutOfRange) == 12,
+              "the base Error set has fixed values (handbook, Standards > Driver)");
+static_assert(static_cast<int>(xmpl100::Evidence::None) == 0 &&
+                  static_cast<int>(xmpl100::Evidence::LineLow) == 4 &&
+                  static_cast<int>(xmpl100::Evidence::Wait) == 15 &&
+                  sizeof(xmpl100::ErrorContext) == 16U,
+              "the Evidence values and the error context are the same in every driver");
 
 namespace {
 
@@ -57,7 +65,7 @@ void RunScenarios() {
     FullPort port;
     port.state.present = false;
     xmpl100::XMPL100<FullPort> s(port);
-    Record(s.EnsureInitialized().error); // DeviceIdMismatch
+    Record(s.EnsureInitialized().error); // NoDevice
   }
 }
 
@@ -76,6 +84,6 @@ TEST_CASE("Every chip-specific Error value is returned by some call") {
                   xmpl100::ToString(e));
     }
     CHECK(g_seen[v] || !required);
-    CHECK(v < 10 || v >= kFirstChipSpecific);
+    CHECK(v < 13 || v >= kFirstChipSpecific);
   }
 }

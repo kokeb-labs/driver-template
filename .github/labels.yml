@@ -1,5 +1,5 @@
 ---
-# The org label set (standards/repo-governance.md#issues-and-labels). Labels are created by hand when a
+# The org label set (handbook standards/repo-governance/#issues-and-labels). Labels are created by hand when a
 # repository is set up; docs/repo-setup.md has a loop that creates them from this file with gh.
 - name: bug
   color: d73a4a

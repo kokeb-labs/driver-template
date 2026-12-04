@@ -25,7 +25,7 @@ xmpl100::Error StartDebounced(MyPort& port) {
 // --8<-- [start:errors]
 const char* Describe(xmpl100::Error e) {
   switch (e) {
-  case xmpl100::Error::DeviceIdMismatch:
+  case xmpl100::Error::NoDevice:
     return "no self-test pulse on OUT: no part, or OUT not wired";
   case xmpl100::Error::DeviceFault:
     return "OUT changed during a reading: floating line or missing pull-up";

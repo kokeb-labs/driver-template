@@ -20,6 +20,8 @@
  * - a temperature is inside the range of the 16-bit result, -256 °C to +256 °C;
  * - a started driver with CRC enabled runs on revision B silicon or later;
  * - `UnexpectedReset` leaves the driver uninitialised;
+ * - every failed call leaves `LastErrorContext()` naming its error under a new sequence number, and
+ *   a successful call leaves the context untouched;
  * - every log line is a non-empty plain-text message.
  *
  * Built two ways (tests/fuzz/CMakeLists.txt): with libFuzzer (Clang, `-DXMPL100_BUILD_FUZZERS=ON`),
@@ -176,6 +178,9 @@ bool KnownError(Error e) noexcept {
   case Error::Busy:
   case Error::DeviceFault:
   case Error::Unsupported:
+  case Error::NoDevice:
+  case Error::InvalidReply:
+  case Error::OutOfRange:
   case Error::UnexpectedReset:
     return true;
   default:
@@ -305,11 +310,32 @@ void CheckStarted(const Driver& d, const xmpl100::Result<void>& r) noexcept {
   }
 }
 
+/// The error context moves exactly when a call fails, and then names that call's error.
+void CheckContext(const Driver& d, uint16_t sequence_before, Error result) noexcept {
+  const xmpl100::ErrorContext& c = d.LastErrorContext();
+  if (result == Error::Ok) {
+    Check(c.sequence == sequence_before);
+  } else {
+    Check(c.sequence != sequence_before && c.sequence != 0U);
+    Check(c.error == static_cast<uint8_t>(result) && c.attempts >= 1U && c.reserved == 0U);
+  }
+}
+
+/// Runs one call chosen by the fuzzer, checks its promises, and returns its error.
+Error RunCall(Driver& d, FuzzPort& port, Input& in, uint8_t op) noexcept;
+
 void RunOne(Driver& d, FuzzPort& port, Input& in) noexcept {
   const uint8_t op = in.Byte() % 14U;
+  const uint16_t sequence = d.LastErrorContext().sequence;
+  const Error result = RunCall(d, port, in, op);
+  CheckContext(d, sequence, result);
+}
+
+Error RunCall(Driver& d, FuzzPort& port, Input& in, uint8_t op) noexcept {
   const bool was_up = d.IsInitialized();
   const int before = port.Transfers();
   const auto sent = [&] { return port.Transfers() - before; };
+  Error result = Error::Ok;
 
   switch (op) {
   case 0: {
@@ -318,6 +344,7 @@ void RunOne(Driver& d, FuzzPort& port, Input& in) noexcept {
     if (was_up || r.error == Error::InvalidArgument) {
       Check(r.ok() == was_up && sent() == 0);
     }
+    result = r.error;
     break;
   }
   case 1: {
@@ -326,68 +353,80 @@ void RunOne(Driver& d, FuzzPort& port, Input& in) noexcept {
     if (!was_up) {
       Check(r.ok() && sent() == 0);
     }
+    result = r.error;
     break;
   }
   case 2: {
     const auto r = d.SoftReset();
     CheckCommon(d, r, was_up, sent());
     CheckStarted(d, r);
+    result = r.error;
     break;
   }
   case 3: {
     const auto r = d.HardwareReset();
     CheckCommon(d, r, was_up, sent());
     CheckStarted(d, r);
+    result = r.error;
     break;
   }
   case 4: {
     const auto r = d.ApplyConfig(FuzzConfig(in));
     CheckSetter(r, was_up, sent());
+    result = r.error;
     break;
   }
   case 5: {
     const auto r = d.SetMode(static_cast<xmpl100::Mode>(in.Byte() % 4U));
     CheckSetter(r, was_up, sent());
+    result = r.error;
     break;
   }
   case 6: {
     const float low = FuzzThreshold(in);
     const auto r = d.SetAlertThresholdsC(low, FuzzThreshold(in));
     CheckSetter(r, was_up, sent());
+    result = r.error;
     break;
   }
   case 7: {
     const auto r = d.ReadStatus();
     CheckCommon(d, r, was_up, sent());
     CheckValue(r);
+    result = r.error;
     break;
   }
   case 8: {
     const auto r = d.ReadRawTemperature();
     CheckCommon(d, r, was_up, sent());
     CheckValue(r);
+    result = r.error;
     break;
   }
   case 9: {
     const auto r = d.ReadTemperatureC();
     CheckCommon(d, r, was_up, sent());
     CheckTemperature(r);
+    result = r.error;
     break;
   }
   case 10: {
     const auto r = d.TriggerOneShot();
     CheckCommon(d, r, was_up, sent());
+    result = r.error;
     break;
   }
   case 11: {
     const auto r = d.WaitDataReady();
     CheckCommon(d, r, was_up, sent());
+    result = r.error;
     break;
   }
   case 12: {
     const auto r = d.MeasureOnceC();
     CheckCommon(d, r, was_up, sent());
     CheckTemperature(r);
+    result = r.error;
     break;
   }
   default:
@@ -395,6 +434,7 @@ void RunOne(Driver& d, FuzzPort& port, Input& in) noexcept {
     port.SetBusUp((in.Byte() & 0x07U) != 0U);
     break;
   }
+  return result;
 }
 
 } // namespace

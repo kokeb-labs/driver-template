@@ -89,7 +89,8 @@ This example is built by the host CI, so it compiles against the current headers
 | Symptom | First thing to check |
 | --- | --- |
 | `EnsureInitialized()` returns `Bus` | Your port's `EnsureInitialized()`: the bus did not come up |
-| `EnsureInitialized()` returns `DeviceIdMismatch` | The bus wiring ([Troubleshooting](troubleshooting.md#ensureinitialized-returns-deviceidmismatch)) |
+| `EnsureInitialized()` returns `NoDevice` | The supply and the bus wiring ([Troubleshooting](troubleshooting.md#ensureinitialized-returns-nodevice)) |
+| `EnsureInitialized()` returns `DeviceIdMismatch` | The part fitted ([Troubleshooting](troubleshooting.md#ensureinitialized-returns-deviceidmismatch-or-invalidreply)) |
 | `EnsureInitialized()` returns `Timeout` | VDD and RESET_N: the chip never finished its reset |
 | `ReadTemperatureC()` returns `DeviceFault` | The sensing element is damaged: replace the part |
 

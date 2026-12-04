@@ -7,7 +7,7 @@
 | Read reply | `0xA5`, data bytes, CRC-8 of the data |
 | Write reply | `0xA5`, `0x06` (ACK) |
 | CRC | CRC-8, polynomial 0x31, initial value 0xFF, over everything after `0xA5` |
-| Reply time | 5 ms maximum (t_REPLY); a missing reply is `Error::Timeout` |
+| Reply time | 5 ms maximum (t_REPLY); a missing reply is `Error::NoDevice` (evidence `Silence`) |
 
 <!-- figure: bus-frame -->
 <!-- /figure -->

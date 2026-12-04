@@ -65,11 +65,22 @@ TEST_CASE("EnsureInitialized waits t_ON and checks the output range") {
   CHECK(sensor.IsInitialized());
 }
 
-TEST_CASE("No sensor on the channel is DeviceIdMismatch") {
+TEST_CASE("No sensor on the channel is NoDevice, with the reading and the rail it crossed") {
   MinimalPort port;
   port.state.wired_channel = 3;
   xmpl100::XMPL100<MinimalPort> sensor(port);
-  CHECK_EQ(sensor.EnsureInitialized().error, Error::DeviceIdMismatch);
+  CHECK_EQ(sensor.EnsureInitialized().error, Error::NoDevice);
+  const xmpl100::ErrorContext& low = sensor.LastErrorContext();
+  CHECK_EQ(low.evidence, static_cast<uint8_t>(xmpl100::Evidence::LineLow));
+  CHECK_EQ(low.observed, 0U);
+  CHECK_EQ(low.expected, xmpl100::kOutputMinMv);
+  CHECK_EQ(low.sequence, 1U);
+  MinimalPort floating;
+  floating.state.open_output = true;
+  xmpl100::XMPL100<MinimalPort> open(floating);
+  CHECK_EQ(open.EnsureInitialized().error, Error::NoDevice);
+  CHECK_EQ(open.LastErrorContext().evidence, static_cast<uint8_t>(xmpl100::Evidence::LineHigh));
+  CHECK_EQ(open.LastErrorContext().expected, xmpl100::kOutputMaxMv);
   xmpl100::Config c{};
   c.channel = 3;
   xmpl100::XMPL100<MinimalPort> wired(port, c);
@@ -99,12 +110,24 @@ TEST_CASE("ReadTemperatureC applies the transfer function and averages") {
   CHECK_EQ(port.state.transfers - before, 32);
 }
 
-TEST_CASE("An open output is DeviceFault") {
+TEST_CASE("An open or shorted output is OutOfRange, never clamped; a success leaves the context") {
   MinimalPort port;
   xmpl100::XMPL100<MinimalPort> sensor(port);
   REQUIRE(sensor.EnsureInitialized().ok());
   port.state.open_output = true;
-  CHECK_EQ(sensor.ReadVoltageMv().error, Error::DeviceFault);
+  const auto high = sensor.ReadVoltageMv();
+  CHECK_EQ(high.error, Error::OutOfRange);
+  CHECK_EQ(high.value, 0U);
+  const xmpl100::ErrorContext before = sensor.LastErrorContext();
+  CHECK_EQ(before.evidence, static_cast<uint8_t>(xmpl100::Evidence::Range));
+  CHECK_EQ(before.expected, xmpl100::kOutputMaxMv);
+  port.state.open_output = false;
+  REQUIRE(sensor.ReadVoltageMv().ok());
+  CHECK_EQ(sensor.LastErrorContext().sequence, before.sequence);
+  port.state.wired_channel = 2; // the output now reads 0 mV
+  CHECK_EQ(sensor.ReadVoltageMv().error, Error::OutOfRange);
+  CHECK_EQ(sensor.LastErrorContext().expected, xmpl100::kOutputMinMv);
+  CHECK_EQ(sensor.LastErrorContext().sequence, static_cast<uint16_t>(before.sequence + 1U));
 }
 
 TEST_CASE("Validate rejects bad configurations before any I/O") {

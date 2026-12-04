@@ -31,10 +31,12 @@ template <SpiPort Port>
 Result<void> XMPL100<Port>::initialize() noexcept {
   const Config config = config_;
   if (Validate(config) != Error::Ok) {
-    return fail(Error::InvalidArgument, "xmpl100: invalid Config");
+    return fail(Error::InvalidArgument, Evidence::None, kNoRegister, 0U, 0U,
+                "xmpl100: invalid Config");
   }
   if (!bus_.GetPort().EnsureInitialized()) {
-    return fail(Error::Bus, "xmpl100: the port could not bring the bus up");
+    return fail(Error::Bus, Evidence::PortFailure, kNoRegister, 0U, 0U,
+                "xmpl100: the port could not bring the bus up");
   }
   // Hardware reset when the port drives RESET_N, else a soft reset.
   if constexpr (detail::HasGpioSet<Port>) {
@@ -59,7 +61,7 @@ Result<void> XMPL100<Port>::Deinitialize() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::SoftReset() noexcept {
   if (!initialized_) {
-    return Result<void>::Failure(Error::NotInitialized);
+    return refuse(Error::NotInitialized);
   }
   initialized_ = false;
   if (auto r = resetAndConfigure(config_, true); !r) {
@@ -72,10 +74,10 @@ Result<void> XMPL100<Port>::SoftReset() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::HardwareReset() noexcept {
   if (!initialized_) {
-    return Result<void>::Failure(Error::NotInitialized);
+    return refuse(Error::NotInitialized);
   }
   if constexpr (!detail::HasGpioSet<Port>) {
-    return Result<void>::Failure(Error::Unsupported);
+    return refuse(Error::Unsupported);
   } else {
     initialized_ = false;
     if (auto r = pulseResetPin(); !r) {
@@ -96,7 +98,7 @@ Result<void> XMPL100<Port>::HardwareReset() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::ApplyConfig(const Config& config) noexcept {
   if (Validate(config) != Error::Ok) {
-    return Result<void>::Failure(Error::InvalidArgument);
+    return refuse(Error::InvalidArgument);
   }
   if (!initialized_) {
     config_ = config; // applied by the first EnsureInitialized()
@@ -127,7 +129,7 @@ Result<void> XMPL100<Port>::SetAlertThresholdsC(float low_c, float high_c) noexc
 template <SpiPort Port>
 Result<Status> XMPL100<Port>::ReadStatus() noexcept {
   if (!initialized_) {
-    return Result<Status>::Failure(Error::NotInitialized);
+    return refuse<Status>(Error::NotInitialized);
   }
   const auto raw = readStatusByte();
   if (!raw) {
@@ -143,13 +145,14 @@ Result<int16_t> XMPL100<Port>::ReadRawTemperature() noexcept {
     return Result<int16_t>::Failure(status.error);
   }
   if (status.value.fault) {
-    return Result<int16_t>::Failure(Error::DeviceFault);
+    return fail<int16_t>(Error::DeviceFault, Evidence::ChipStatus, reg::kStatus, last_status_, 0U,
+                         nullptr);
   }
   if (status.value.power_on_reset) {
     // The chip lost its configuration (brown-out): the result is from the reset defaults.
     initialized_ = false;
-    detail::Log(bus_.GetPort(), LogLevel::Warning, "xmpl100: unexpected reset");
-    return Result<int16_t>::Failure(Error::UnexpectedReset);
+    return fail<int16_t>(Error::UnexpectedReset, Evidence::ChipStatus, reg::kStatus, last_status_,
+                         0U, "xmpl100: unexpected reset");
   }
   // TEMP_MSB, TEMP_LSB and TEMP_CRC in one burst: the chip latches the pair on the first byte
   // (section 7.6).
@@ -158,14 +161,9 @@ Result<int16_t> XMPL100<Port>::ReadRawTemperature() noexcept {
   const Error e = config_.crc_enable ? bus_.Read(reg::kTempMsb, burst)
                                      : bus_.Read(reg::kTempMsb, burst.template first<2>());
   if (e != Error::Ok) {
-    return Result<int16_t>::Failure(e);
+    return busFailure<int16_t>(e, reg::kTempMsb);
   }
-  if (config_.crc_enable && (reg::Crc8(burst.template first<2>()) != bytes[2])) {
-    return Result<int16_t>::Failure(Error::Crc);
-  }
-  const auto counts = static_cast<int16_t>(static_cast<uint16_t>(
-      (static_cast<uint32_t>(bytes[0]) << 8U) | static_cast<uint32_t>(bytes[1])));
-  return Result<int16_t>::Success(counts);
+  return decodeTemperature(bytes);
 }
 
 template <SpiPort Port>
@@ -180,17 +178,17 @@ Result<float> XMPL100<Port>::ReadTemperatureC() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::TriggerOneShot() noexcept {
   if (!initialized_) {
-    return Result<void>::Failure(Error::NotInitialized);
+    return refuse(Error::NotInitialized);
   }
   if (config_.mode == Mode::Continuous) {
-    return Result<void>::Failure(Error::Busy);
+    return refuse(Error::Busy);
   }
   const auto status = ReadStatus();
   if (!status) {
     return Result<void>::Failure(status.error);
   }
   if (status.value.busy) {
-    return Result<void>::Failure(Error::Busy);
+    return fail(Error::Busy, Evidence::ChipStatus, reg::kStatus, last_status_, 0U, nullptr);
   }
   Config one_shot = config_;
   one_shot.mode = Mode::OneShot;
@@ -201,7 +199,7 @@ template <SpiPort Port>
 Result<void> XMPL100<Port>::WaitDataReady() noexcept {
   using detail::operator""_u32;
   if (!initialized_) {
-    return Result<void>::Failure(Error::NotInitialized);
+    return refuse(Error::NotInitialized);
   }
   // One poll per millisecond, timeout + 1 polls. The bound is the validated timeout, capped by the
   // same maximum, so the loop ends even for a configuration that bypassed Validate()
@@ -216,23 +214,30 @@ Result<void> XMPL100<Port>::WaitDataReady() noexcept {
       return Result<void>::Failure(status.error);
     }
     if (status.value.fault) {
-      return Result<void>::Failure(Error::DeviceFault);
+      return fail(Error::DeviceFault, Evidence::ChipStatus, reg::kStatus, last_status_, 0U,
+                  nullptr);
     }
     if (status.value.data_ready) {
       return Result<void>::Success();
     }
     detail::DelayUs(bus_.GetPort(), 1000_u32);
   }
-  return Result<void>::Failure(Error::Timeout);
+  // A line stuck low reads STATUS 0x00 for ever, like a conversion that never ends: confirm that
+  // the chip answers before calling it a timeout (one CHIP_ID read, only on this path).
+  if (auto r = checkIdentity(); !r) {
+    return r;
+  }
+  return fail(Error::Timeout, Evidence::Wait, reg::kStatus, last_status_, reg::kStatusDrdy,
+              nullptr);
 }
 
 template <SpiPort Port>
 Result<uint8_t> XMPL100<Port>::ReadRegister(uint8_t address) noexcept {
   if (!initialized_) {
-    return Result<uint8_t>::Failure(Error::NotInitialized);
+    return refuse<uint8_t>(Error::NotInitialized);
   }
   if (address > reg::kLastRegister) {
-    return Result<uint8_t>::Failure(Error::InvalidArgument);
+    return refuse<uint8_t>(Error::InvalidArgument);
   }
   return (address == reg::kStatus) ? readStatusByte() : readRegister(address);
 }
@@ -258,15 +263,17 @@ Result<void> XMPL100<Port>::pulseResetPin() noexcept {
   Port& port = bus_.GetPort();
   if constexpr (detail::HasGpioSet<Port>) {
     if (!port.GpioSet(CtrlPin::Reset, GpioSignal::ACTIVE)) {
-      return fail(Error::Bus, "xmpl100: RESET_N could not be asserted");
+      return fail(Error::Bus, Evidence::PortFailure, kNoRegister, 0U, 0U,
+                  "xmpl100: RESET_N could not be asserted");
     }
     detail::DelayUs(port, kResetPulseMinUs);
     if (!port.GpioSet(CtrlPin::Reset, GpioSignal::INACTIVE)) {
-      return fail(Error::Bus, "xmpl100: RESET_N could not be released");
+      return fail(Error::Bus, Evidence::PortFailure, kNoRegister, 0U, 0U,
+                  "xmpl100: RESET_N could not be released");
     }
     return waitResetDone();
   } else {
-    return Result<void>::Failure(Error::Unsupported);
+    return refuse(Error::Unsupported);
   }
 }
 
@@ -275,33 +282,29 @@ Result<void> XMPL100<Port>::resetAndConfigure(const Config& config, bool soft_re
   // Soft reset unless RESET_N was just pulsed: the chip starts from its reset values (section 8.2).
   if (soft_reset) {
     if (auto r = writeRegister(reg::kCtrl, reg::kCtrlSoftReset); !r) {
-      return fail(r.error, "xmpl100: soft reset write failed");
+      return passOn(r.error, "xmpl100: soft reset write failed");
     }
     if (auto r = waitResetDone(); !r) {
       return r;
     }
   }
-  const auto id = readRegister(reg::kChipId);
-  if (!id) {
-    return fail(id.error, "xmpl100: CHIP_ID read failed");
-  }
-  if (id.value != kChipId) {
-    return fail(Error::DeviceIdMismatch, "xmpl100: CHIP_ID is not 0xA1");
+  if (auto r = checkIdentity(); !r) {
+    return passOn(r.error, "xmpl100: no valid CHIP_ID 0xA1");
   }
   const auto rev = readRegister(reg::kRevId);
   if (!rev) {
-    return fail(rev.error, "xmpl100: REV_ID read failed");
+    return passOn(rev.error, "xmpl100: REV_ID read failed");
   }
   revision_ = rev.value;
   // Clear STATUS.POR, so that a later POR means an unexpected reset; the latch starts empty, since
   // this POR is the reset just made (and anything latched before the start is not news either).
   if (auto st = readStatusByte(); !st) {
-    return fail(st.error, "xmpl100: STATUS read failed");
+    return passOn(st.error, "xmpl100: STATUS read failed");
   }
   latched_status_ = 0;
   if (auto r = writeConfigRegisters(config); !r) {
-    return fail(r.error, (r.error == Error::Unsupported) ? "xmpl100: CRC needs revision B silicon"
-                                                         : "xmpl100: configuration write failed");
+    return passOn(r.error, (r.error == Error::Unsupported) ? "xmpl100: CRC needs revision B silicon"
+                                                           : "xmpl100: configuration write failed");
   }
   return Result<void>::Success();
 }
@@ -313,20 +316,21 @@ Result<void> XMPL100<Port>::waitResetDone() noexcept {
   for (uint32_t i = 0U; i < kResetPolls; ++i) {
     const auto status = readStatusByte();
     if (!status) {
-      return fail(status.error, "xmpl100: STATUS read failed during reset");
+      return passOn(status.error, "xmpl100: STATUS read failed during reset");
     }
     if ((static_cast<uint32_t>(status.value) & reg::kStatusBusy) == 0U) {
       return Result<void>::Success();
     }
     detail::DelayUs(bus_.GetPort(), kResetTimeMaxUs);
   }
-  return fail(Error::Timeout, "xmpl100: reset did not finish (STATUS.BUSY stuck)");
+  return fail(Error::Timeout, Evidence::Wait, reg::kStatus, last_status_, reg::kStatusBusy,
+              "xmpl100: reset did not finish (STATUS.BUSY stuck)");
 }
 
 template <SpiPort Port>
 Result<void> XMPL100<Port>::writeConfigRegisters(const Config& config) noexcept {
   if (config.crc_enable && (revision_ < kRevisionB)) {
-    return Result<void>::Failure(Error::Unsupported);
+    return refuse(Error::Unsupported);
   }
   // Shutdown while the thresholds and averaging change, so no result mixes old and new settings.
   Config idle = config;
@@ -346,7 +350,7 @@ Result<void> XMPL100<Port>::writeConfigRegisters(const Config& config) noexcept 
       static_cast<uint8_t>(high >> 8U), static_cast<uint8_t>(high & 0xFFU),
       static_cast<uint8_t>(low >> 8U), static_cast<uint8_t>(low & 0xFFU)};
   if (const Error e = bus_.Write(reg::kAlertHighMsb, std::span{thresholds}); e != Error::Ok) {
-    return Result<void>::Failure(e);
+    return busFailure(e, reg::kAlertHighMsb);
   }
   const auto offset = static_cast<uint8_t>(offset_counts.value);
   if (auto r = writeRegister(reg::kOffset, offset); !r) {
@@ -366,7 +370,7 @@ template <SpiPort Port>
 Result<uint8_t> XMPL100<Port>::readRegister(uint8_t reg) noexcept {
   std::array<uint8_t, 1> value{};
   if (const Error e = bus_.Read(reg, std::span{value}); e != Error::Ok) {
-    return Result<uint8_t>::Failure(e);
+    return busFailure<uint8_t>(e, reg);
   }
   return Result<uint8_t>::Success(value[0]);
 }
@@ -375,12 +379,23 @@ template <SpiPort Port>
 Result<uint8_t> XMPL100<Port>::readStatusByte() noexcept {
   // Every STATUS read goes through here: a read clears POR on the chip, so the driver keeps it.
   const auto status = readRegister(reg::kStatus);
-  if (status) {
-    last_status_ = status.value;
-    latched_status_ =
-        static_cast<uint8_t>(static_cast<uint32_t>(latched_status_) |
-                             (static_cast<uint32_t>(status.value) & reg::kStatusClearOnRead));
+  if (!status) {
+    return status;
   }
+  const auto bits = static_cast<uint32_t>(status.value);
+  if ((bits & reg::kStatusReserved) != 0U) {
+    // Bits 5..4 read 0 (section 7.3): all ones or the read fill echoed back is a dead or looped
+    // line; any other reserved bit set is a corrupted reply. Neither is latched.
+    const Evidence line = detail::LinePattern(bits, detail::kReadFill, 8U);
+    if ((line == Evidence::LineHigh) || (line == Evidence::Loopback)) {
+      const uint32_t anchor = (line == Evidence::Loopback) ? uint32_t{detail::kReadFill} : 0U;
+      return fail<uint8_t>(Error::NoDevice, line, reg::kStatus, bits, anchor, nullptr);
+    }
+    return fail<uint8_t>(Error::InvalidReply, Evidence::Structure, reg::kStatus, bits, 0U, nullptr);
+  }
+  last_status_ = status.value;
+  latched_status_ = static_cast<uint8_t>(static_cast<uint32_t>(latched_status_) |
+                                         (bits & reg::kStatusClearOnRead));
   return status;
 }
 
@@ -388,13 +403,115 @@ template <SpiPort Port>
 Result<void> XMPL100<Port>::writeRegister(uint8_t reg, uint8_t value) noexcept {
   const std::array<uint8_t, 1> data{value};
   if (const Error e = bus_.Write(reg, std::span{data}); e != Error::Ok) {
-    return Result<void>::Failure(e);
+    return busFailure(e, reg);
   }
   return Result<void>::Success();
 }
 
 template <SpiPort Port>
-Result<void> XMPL100<Port>::fail(Error error, const char* message) noexcept {
+Result<void> XMPL100<Port>::checkIdentity() noexcept {
+  // CHIP_ID is the anchor (section 7.2): 0xA1 has bits of both polarities and is not the read
+  // fill, so a stuck, floating or looped line never passes it (reg::kAnchorMustBeOne/Zero).
+  const auto first = readRegister(reg::kChipId);
+  if (!first) {
+    return Result<void>::Failure(first.error);
+  }
+  if (first.value == kChipId) {
+    return Result<void>::Success();
+  }
+  const Evidence line = detail::LinePattern(first.value, detail::kReadFill, 8U);
+  if (line != Evidence::None) {
+    const uint32_t anchor = (line == Evidence::Loopback) ? detail::kReadFill : kChipId;
+    return fail(Error::NoDevice, line, reg::kChipId, first.value, anchor, nullptr);
+  }
+  // Plain SPI has no integrity check: another part counts only when it answers the same twice; a
+  // line with no pull rarely does (one extra read, only on this path).
+  attempts_ = 2U;
+  const auto second = readRegister(reg::kChipId);
+  if (!second) {
+    return Result<void>::Failure(second.error);
+  }
+  if (second.value != first.value) {
+    return fail(Error::InvalidReply, Evidence::Unstable, reg::kChipId, second.value, first.value,
+                nullptr);
+  }
+  return fail(Error::DeviceIdMismatch, Evidence::Identity, reg::kChipId, first.value, kChipId,
+              nullptr);
+}
+
+template <SpiPort Port>
+Result<int16_t> XMPL100<Port>::decodeTemperature(const std::array<uint8_t, 3>& bytes) noexcept {
+  constexpr uint32_t kFill16 =
+      (static_cast<uint32_t>(detail::kReadFill) << 8U) | static_cast<uint32_t>(detail::kReadFill);
+  constexpr uint32_t kFill24 = (kFill16 << 8U) | static_cast<uint32_t>(detail::kReadFill);
+  const uint32_t word = (static_cast<uint32_t>(bytes[0]) << 8U) | static_cast<uint32_t>(bytes[1]);
+  if (config_.crc_enable) {
+    // The CRC rules out a constant line, so the line patterns come first: a dead line is no
+    // corrupted frame (line pattern before integrity).
+    const uint32_t frame = (word << 8U) | static_cast<uint32_t>(bytes[2]);
+    const uint32_t crc = reg::Crc8(std::span{bytes}.template first<2>());
+    const Evidence line = detail::LinePattern(frame, kFill24, 24U);
+    if (line != Evidence::None) {
+      const uint32_t anchor = (line == Evidence::Loopback) ? kFill24 : crc;
+      return fail<int16_t>(Error::NoDevice, line, reg::kTempMsb, frame, anchor, nullptr);
+    }
+    if (crc != static_cast<uint32_t>(bytes[2])) {
+      return fail<int16_t>(Error::Crc, Evidence::Checksum, reg::kTempCrc, bytes[2], crc, nullptr);
+    }
+  } else if (detail::LinePattern(word, kFill16, 16U) != Evidence::None) {
+    // 0x0000 (0 degC) and 0xFFFF (-1 count) are legal results, but also what a dead line reads:
+    // confirm that the chip answers before returning one (one extra read, only on these values).
+    if (auto r = checkIdentity(); !r) {
+      return Result<int16_t>::Failure(r.error);
+    }
+  } else {
+    // A value no constant line produces.
+  }
+  const auto counts = static_cast<int16_t>(static_cast<uint16_t>(word));
+  const auto value = static_cast<int32_t>(counts);
+  if ((value < kResultMinCounts) || (value > kResultMaxCounts)) {
+    // Not a measurement: reported, never clamped (handbook KB-CPP-126).
+    const int32_t limit = (value < kResultMinCounts) ? kResultMinCounts : kResultMaxCounts;
+    return fail<int16_t>(Error::OutOfRange, Evidence::Range, reg::kTempMsb, word,
+                         static_cast<uint16_t>(limit), nullptr);
+  }
+  return Result<int16_t>::Success(counts);
+}
+
+template <SpiPort Port>
+template <typename T>
+Result<T> XMPL100<Port>::fail(Error error, Evidence evidence, uint16_t where, uint32_t observed,
+                              uint32_t expected, const char* message) noexcept {
+  // The only writer of last_error_: one 16-byte record per failure, nothing on success.
+  last_error_.observed = observed;
+  last_error_.expected = expected;
+  last_error_.where = where;
+  last_error_.sequence = detail::NextSequence(last_error_.sequence);
+  last_error_.error = detail::ToUnderlying(error);
+  last_error_.evidence = detail::ToUnderlying(evidence);
+  last_error_.attempts = attempts_;
+  attempts_ = 1U;
+  if (message != nullptr) {
+    detail::Log(bus_.GetPort(), LogLevel::Error, message);
+  }
+  return Result<T>::Failure(error);
+}
+
+template <SpiPort Port>
+template <typename T>
+Result<T> XMPL100<Port>::refuse(Error error) noexcept {
+  return fail<T>(error, Evidence::None, kNoRegister, 0U, 0U, nullptr);
+}
+
+template <SpiPort Port>
+template <typename T>
+Result<T> XMPL100<Port>::busFailure(Error error, uint8_t reg) noexcept {
+  const detail::Reason why = bus_.LastFailure();
+  return fail<T>(error, why.evidence, reg, why.observed, why.expected, nullptr);
+}
+
+template <SpiPort Port>
+Result<void> XMPL100<Port>::passOn(Error error, const char* message) noexcept {
   detail::Log(bus_.GetPort(), LogLevel::Error, message);
   return Result<void>::Failure(error);
 }

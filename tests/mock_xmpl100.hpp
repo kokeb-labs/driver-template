@@ -9,7 +9,8 @@
  * STATUS.BUSY for a few STATUS reads, one-shot conversions that finish after a few STATUS reads and
  * return to shutdown, DRDY cleared by reading TEMP_LSB, POR cleared by reading STATUS, the CRC-8
  * byte when CRC_EN is set, and OFFSET added to every result. Faults are injected through the public
- * fields.
+ * fields, including a dead data line (every read all zeros or all ones, every write lost) and a
+ * CHIP_ID that changes between reads (a line with no pull).
  *
  * The model is written from the datasheet on its own (handbook KB-TST-030): it does not include the
  * driver's `xmpl100_registers.hpp` or `xmpl100_types.hpp`, but carries its own register map, reset
@@ -47,6 +48,7 @@ inline constexpr uint8_t kStatusAlertHi = 0x04;
 inline constexpr uint8_t kStatusAlertLo = 0x08;
 inline constexpr uint8_t kStatusPor = 0x40; // cleared by reading STATUS
 inline constexpr uint8_t kStatusFault = 0x80;
+inline constexpr uint8_t kStatusReserved = 0x30; // bits 5..4 read 0
 // CTRL bits (section 7.4).
 inline constexpr uint8_t kCtrlModeMask = 0x03; // 0 shutdown, 1 one-shot, 2 continuous
 inline constexpr uint8_t kCtrlAlertEn = 0x04;
@@ -84,6 +86,14 @@ constexpr uint8_t Crc8(const uint8_t* data, std::size_t len) noexcept {
 }
 } // namespace chip
 
+/// The data line as the host sees it, whatever the bus: the chip answers, or every read is a
+/// constant.
+enum class Line : uint8_t {
+  Ok,   ///< The chip answers.
+  Low,  ///< Stuck or pulled low: every read is all zeros, every write is lost.
+  High, ///< Floating with a pull-up, or stuck high: every read is all ones, every write is lost.
+};
+
 class Xmpl100Model {
 public:
   // --- What the chip is
@@ -100,6 +110,9 @@ public:
   bool conversion_stuck = false; ///< A one-shot never finishes.
   int reset_busy_reads = 2;      ///< STATUS reads that still show BUSY after a reset.
   int conversion_busy_reads = 3; ///< STATUS reads before a one-shot result is ready.
+  Line line = Line::Ok;          ///< A dead data line; set it mid-run to model a chip that is gone.
+  uint8_t chip_id_noise = 0;     ///< XORed into every second CHIP_ID read (an unstable line).
+  uint8_t status_noise = 0;      ///< ORed into every STATUS read (a corrupted reply).
 
   Xmpl100Model() noexcept {
     PowerOn();
@@ -141,9 +154,15 @@ public:
   }
 
   uint8_t Read(uint8_t address) noexcept {
+    if (line != Line::Ok) {
+      return line == Line::Low ? uint8_t{0x00} : uint8_t{0xFF};
+    }
     switch (address) {
     case chip::kChipId:
-      return chip_id;
+      chip_id_reads++;
+      return (chip_id_reads % 2) == 0
+                 ? static_cast<uint8_t>(static_cast<uint32_t>(chip_id) ^ chip_id_noise)
+                 : chip_id;
     case chip::kRevId:
       return rev_id;
     case chip::kStatus:
@@ -170,6 +189,9 @@ public:
   }
 
   void Write(uint8_t address, uint8_t value) noexcept {
+    if (line != Line::Ok) {
+      return; // nothing reaches the chip
+    }
     writes++;
     if (address == chip::kCtrl) {
       if ((value & chip::kCtrlSoftReset) != 0) {
@@ -202,6 +224,7 @@ public:
   int resets = 0;
   int writes = 0;
   int one_shots = 0;
+  int chip_id_reads = 0;
 
 private:
   uint8_t readStatus() noexcept {
@@ -246,7 +269,7 @@ private:
     if (fault) {
       s = static_cast<uint8_t>(s | chip::kStatusFault);
     }
-    return s;
+    return static_cast<uint8_t>(s | status_noise);
   }
 
   void latchResultIfContinuous() noexcept {

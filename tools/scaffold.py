@@ -92,7 +92,7 @@ PLATFORM_ONLY = {
     "esp32": ["examples/esp32", ".gitmodules", ".github/workflows/esp32-examples-build-ci.yml"],
 }
 
-# The repository root holds only these (kokeb-labs/.github standards/adr/0011-repository-root-layout.md): what
+# The repository root holds only these (handbook ADR-0011, repository root layout): what
 # GitHub or a tool needs at the root, and what a reader looks for first. Tool configuration lives in _config/.
 ROOT_FILES = {"README.md", "LICENSE", "CHANGELOG.md", "CMakeLists.txt", "AGENTS.md", "CLAUDE.md", ".gitignore",
               ".gitmodules", "driver.yml"}
@@ -124,7 +124,8 @@ MANAGED_FILES = {"CLAUDE.md", "docs/agent-context.md", "docs/knowledge-index.md"
                  "tests/check_doxygen.cmake", "tests/check_install.cmake",
                  "tests/check_version_copy.cmake", "tools/check_standalone.py", "tools/eval_order_check.py",
                  "tools/check_skills.py", "tools/check_layout.py", "tools/check_hardware.py", "tools/check_language.py",
-                 "tools/misra_lint.py", "tools/preflight.sh", "tools/check_license_headers.py"}
+                 "tools/misra_lint.py", "tools/preflight.sh", "tools/check_license_headers.py",
+                 "tools/gen_decode.py"}
 # Inside those folders but the repository's own from the first commit.
 UNMANAGED_RE = re.compile(r"_config/Kconfig|cmake/[a-z0-9_]+_build_settings\.cmake")
 # The arguments the record keeps, in order; each is a scaffold option of the same name.
@@ -144,7 +145,10 @@ LIBRARY_REMOVE = [
     "tests/mock_xmpl100.hpp",
     "tests/mock_xmpl100_bus.hpp",
     "driver.yml",
+    "docs/decode.json",  # the driver's error names; a library has its own Result.h
+    "tools/gen_decode.py",
     "tests/test_bus_faults.cpp",
+    "tests/test_line_faults.cpp",
     "tests/test_errors.cpp",
     "tests/test_xmpl100.cpp",
     "tests/test_kconfig.cpp",
@@ -381,7 +385,7 @@ class Names:
             text = text.replace(token, value)
         if rel in NO_RENAME:
             return text
-        # Repository links. The standard (kokeb-labs/.github) and the shared CI (kokeb-labs/ci-tools) stay.
+        # Repository links. The handbook (kokeb-labs/handbook) and the shared CI (kokeb-labs/ci-tools) stay.
         text = text.replace(f"{TEMPLATE_ORG}.github.io/{TEMPLATE_REPO}", f"{self.org}.github.io/{self.repo}")
         text = text.replace(f"{TEMPLATE_ORG}/{TEMPLATE_REPO}", f"{self.org}/{self.repo}")
         text = text.replace(f"orgs/{TEMPLATE_ORG}/discussions", f"orgs/{self.org}/discussions")
@@ -497,6 +501,10 @@ def scaffold(a: argparse.Namespace, dest: Path) -> list[str]:
 
     # 7. The new names change the include order and the macro alignment: format the C++ sources.
     formatted = format_sources(dest)
+    # The error names a host decodes with come from the new headers (tools/gen_decode.py).
+    if a.kind == "driver":
+        subprocess.run([sys.executable, "-I", str(dest / "tools/gen_decode.py"), "--root", str(dest)], cwd=dest,
+                       check=True, stdout=subprocess.DEVNULL)
 
     # 8. Figures and generated regions.
     regenerated = regenerate(dest)
@@ -521,7 +529,8 @@ def scaffold(a: argparse.Namespace, dest: Path) -> list[str]:
             todo.append(f"inc/{n.name}_registers.hpp: the real register map, with datasheet sections.")
         todo += [
             f"inc/{n.name}_types.hpp: chip ID, timing, enums, Config with the datasheet reset values, presets,"
-            " Validate(); chip-specific Error values from 16, each returned by some call.",
+            " Validate(); chip-specific Error values from 16, each returned by some call; every failure through"
+            " fail() with its Evidence (docs/recurring-defects.md RD-03); then python3 -I tools/gen_decode.py.",
             f"tests/mock_{n.name}.hpp: the real chip's model; then tests; then inc/{n.name}.hpp and"
             f" src/{n.name}.ipp (datasheet-conformance skill).",
             f"inc/{n.name}_{BUS_FILE[a.bus]}_interface.hpp: keep the standard hooks for the bus.",

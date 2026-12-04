@@ -131,7 +131,7 @@ public:
    * fails, the driver stays uninitialised and the next call starts again from the beginning.
    *
    * @return `Ok`, `InvalidArgument` (the stored configuration fails `Validate()`; no I/O), `Bus`
-   *         or `DeviceIdMismatch` (no sensor on the channel).
+   *         or `NoDevice` (the output is outside the sensor's range: no sensor on the channel).
    */
   Result<void> EnsureInitialized() noexcept;
 
@@ -155,7 +155,8 @@ public:
 
   /**
    * @brief Read the output, averaged over `Config::samples` conversions.
-   * @return Millivolts, or `NotInitialized`, `Bus` or `DeviceFault` (outside the sensor's range).
+   * @return Millivolts, or `NotInitialized`, `Bus` or `OutOfRange` (outside the sensor's range;
+   *         never clamped).
    */
   Result<uint32_t> ReadVoltageMv() noexcept;
 
@@ -184,15 +185,31 @@ public:
     return last_mv_;
   }
 
+  /**
+   * @brief What the driver knew when it returned its last failure. No I/O.
+   *
+   * Every failed call writes it before it returns (the `Error`, the `Evidence` behind it, the
+   * value read and the value expected, a new `sequence`); a successful call leaves it untouched.
+   *
+   * @return The context; all zero (`sequence` 0) before the first failure.
+   */
+  [[nodiscard]] const ErrorContext& LastErrorContext() const noexcept {
+    return last_error_;
+  }
+
 private:
   Result<void> initialize() noexcept;
   Result<uint32_t> readAveraged() noexcept;
   Result<uint32_t> readOnce() noexcept;
+  /// The one place a failure is built: records the error context and returns the failure.
+  template <typename T = void>
+  Result<T> fail(Error error, Evidence evidence, uint32_t observed, uint32_t expected) noexcept;
 
   Port& port_;
   Config config_{};
   uint32_t last_mv_{0}; ///< The last single conversion (GetLastVoltageMv()).
   bool initialized_{false};
+  ErrorContext last_error_{}; ///< Written only by fail() (LastErrorContext()).
 };
 
 /** @} */

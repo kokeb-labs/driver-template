@@ -3,12 +3,14 @@
 /**
  * @file test_bus_faults.cpp
  * @brief Every public operation reports a failed bus transfer as Error::Bus, whichever transfer
- * fails.
+ * fails, and leaves an error context naming it.
  *
  * Each operation is run once on a clean bus to count its transfers, then once per transfer with
  * exactly that transfer failing. This reaches every "the transfer failed, return the error" path in
- * the driver, which a single fault test per operation would not.
+ * the driver, which a single fault test per operation would not. Every injected failure must leave
+ * `LastErrorContext()` with the returned error, `Evidence::PortFailure` and a new sequence number.
  */
+#include <cstdint>
 #include <cstdio>
 
 #include "mock_xmpl100.hpp"
@@ -39,7 +41,13 @@ void SweepBusFaults(const char* name, const xmpl100::Config& config, Op op) {
     xmpl100::XMPL100<Port> sensor(port, config);
     REQUIRE(sensor.EnsureInitialized().ok());
     port.state.fail_transfer = port.state.transfers + i;
+    const uint16_t sequence = sensor.LastErrorContext().sequence;
     const Error e = op(sensor);
+    const xmpl100::ErrorContext& c = sensor.LastErrorContext();
+    CHECK_EQ(c.error, static_cast<uint8_t>(e));
+    CHECK_EQ(c.evidence, static_cast<uint8_t>(xmpl100::Evidence::PortFailure));
+    CHECK(c.sequence != sequence);
+    CHECK(c.where != xmpl100::kNoRegister);
     if (e != Error::Bus) {
       std::printf("    %s: transfer %d of %d failed, got %s\n", name, i + 1, transfers,
                   xmpl100::ToString(e));

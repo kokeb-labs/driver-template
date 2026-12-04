@@ -17,6 +17,7 @@
 #include <span>
 
 #include "xmpl100_detail.hpp"
+#include "xmpl100_error_types.hpp"
 
 /** @brief The XMPL100 register map. */
 namespace xmpl100::reg {
@@ -50,6 +51,9 @@ inline constexpr uint8_t kStatusAlertHi = 1U << 2; ///< STATUS.ALERT_HI.
 inline constexpr uint8_t kStatusAlertLo = 1U << 3; ///< STATUS.ALERT_LO.
 inline constexpr uint8_t kStatusPor = 1U << 6;   ///< STATUS.POR: reset since the last STATUS read.
 inline constexpr uint8_t kStatusFault = 1U << 7; ///< STATUS.FAULT: sensing element open or shorted.
+/// STATUS bits 5..4: reserved, read as 0 (section 7.3). A STATUS read with one of them set is no
+/// valid reply: all ones is a floating or stuck-high line, anything else a corrupted frame.
+inline constexpr uint8_t kStatusReserved = 0x30;
 /// STATUS bits a read clears (section 7.3): the driver ORs them into its latch on every STATUS
 /// read.
 inline constexpr uint8_t kStatusClearOnRead = kStatusPor;
@@ -85,6 +89,14 @@ inline constexpr uint8_t kConfigReset = 0x02; ///< CONFIG after reset: 4 Hz, no 
 inline constexpr uint16_t kAlertHighReset = 0x3E80; ///< ALERT_HIGH after reset: +125 °C.
 inline constexpr uint16_t kAlertLowReset = 0xEC00;  ///< ALERT_LOW after reset: -40 °C.
 
+/// CHIP_ID bits that read 1: the first-contact anchor (section 7.2) rejects a line stuck low.
+inline constexpr uint32_t kAnchorMustBeOne = 0xA1U;
+/// CHIP_ID bits that read 0: the anchor rejects a line stuck high.
+inline constexpr uint32_t kAnchorMustBeZero = 0x5EU;
+static_assert(detail::AnchorHasBothPolarities(kAnchorMustBeOne, kAnchorMustBeZero) &&
+                  ((kAnchorMustBeOne | kAnchorMustBeZero) == 0xFFU),
+              "CHIP_ID must reject both stuck-low and stuck-high in one read");
+
 inline constexpr uint8_t kCrcPolynomial = 0x31; ///< CRC-8 polynomial x^8 + x^5 + x^4 + 1.
 inline constexpr uint8_t kCrcInit = 0xFF;       ///< CRC-8 initial value.
 
@@ -111,6 +123,10 @@ static_assert(Crc8(std::array<uint8_t, 9>{0x31U, 0x32U, 0x33U, 0x34U, 0x35U, 0x3
                                           0x39U}) == 0xF7U);
 /// The reset value of ALERT_HIGH, 0x3E80, gives 0x24.
 static_assert(Crc8(std::array<uint8_t, 2>{0x3EU, 0x80U}) == 0x24U);
+/// The CRC is an anchor of the temperature burst: a constant line fails it (initial value 0xFF),
+/// so with CRC_EN set an all-zero or all-ones burst is a dead line, never 0 °C or -1 count.
+static_assert(Crc8(std::array<uint8_t, 2>{0x00U, 0x00U}) != 0x00U);
+static_assert(Crc8(std::array<uint8_t, 2>{0xFFU, 0xFFU}) != 0xFFU);
 
 /** @} */
 

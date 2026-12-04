@@ -30,6 +30,7 @@
 #include <span>
 
 #include "xmpl100_detail.hpp"
+#include "xmpl100_registers.hpp"
 #include "xmpl100_types.hpp"
 
 namespace xmpl100 {
@@ -124,6 +125,15 @@ inline constexpr uint8_t kReadFlag = 0x80;
 inline constexpr uint8_t kAddressMask = 0x7F;
 /// Longest register burst the driver issues, in data bytes.
 inline constexpr std::size_t kMaxBurst = 4;
+/// What the host clocks out on SDI during the data bytes of a read; the chip ignores it
+/// (section 6.2.1). Neither 0x00 nor 0xFF, so a looped line (MISO tied to MOSI, a deaf SDI) reads
+/// back as this byte and `detail::LinePattern` tells it from a stuck line.
+inline constexpr uint8_t kReadFill = 0x3C;
+// What the fill buys: it is not the chip ID, it sets reserved STATUS bits (a looped STATUS read is
+// refused) and a looped temperature burst fails the CRC.
+static_assert(kReadFill != kChipId);
+static_assert((static_cast<uint32_t>(kReadFill) & reg::kStatusReserved) != 0U);
+static_assert(reg::Crc8(std::array<uint8_t, 2>{kReadFill, kReadFill}) != kReadFill);
 
 /// A burst size the register helpers accept: 1 to `kMaxBurst` bytes, checked at compile time.
 template <std::size_t N>
@@ -151,18 +161,20 @@ public:
   }
 
   /// Read `out.size()` consecutive registers from `reg`. `InvalidArgument` (nothing sent) for 0 or
-  /// more than `kMaxBurst` bytes, `Bus` on a failed transfer.
+  /// more than `kMaxBurst` bytes, `Bus` on a failed transfer. The data bytes clock out
+  /// `kReadFill`.
   Error Read(uint8_t reg, std::span<uint8_t> out) noexcept {
     if (out.empty() || (out.size() > kMaxBurst)) {
-      return Error::InvalidArgument;
+      return failed(Error::InvalidArgument, Evidence::None);
     }
     std::array<uint8_t, 1U + kMaxBurst> tx{};
     std::array<uint8_t, 1U + kMaxBurst> rx{};
+    tx.fill(kReadFill);
     tx[0] = static_cast<uint8_t>(static_cast<uint32_t>(kReadFlag) |
                                  (static_cast<uint32_t>(reg) & kAddressMask));
     const std::size_t count = out.size();
     if (!port_.Transfer(tx.data(), rx.data(), count + 1U)) {
-      return Error::Bus;
+      return failed(Error::Bus, Evidence::PortFailure);
     }
     for (std::size_t i = 0U; i < count; ++i) {
       out[i] = rx[1U + i];
@@ -181,7 +193,7 @@ public:
   /// or more than `kMaxBurst` bytes, `Bus` on a failed transfer.
   Error Write(uint8_t reg, std::span<const uint8_t> data) noexcept {
     if (data.empty() || (data.size() > kMaxBurst)) {
-      return Error::InvalidArgument;
+      return failed(Error::InvalidArgument, Evidence::None);
     }
     std::array<uint8_t, 1U + kMaxBurst> tx{};
     tx[0] = static_cast<uint8_t>(static_cast<uint32_t>(reg) & kAddressMask);
@@ -189,11 +201,27 @@ public:
     for (std::size_t i = 0U; i < count; ++i) {
       tx[1U + i] = data[i];
     }
-    return port_.Transfer(tx.data(), nullptr, count + 1U) ? Error::Ok : Error::Bus;
+    if (!port_.Transfer(tx.data(), nullptr, count + 1U)) {
+      return failed(Error::Bus, Evidence::PortFailure);
+    }
+    return Error::Ok;
+  }
+
+  /// Why the last failed access failed; written only on failure, so read it right after one.
+  [[nodiscard]] const Reason& LastFailure() const noexcept {
+    return failure_;
   }
 
 private:
+  /// Keep the reason of a failure and return its error. SPI reports no field: the port's `bool`
+  /// is all it knows.
+  Error failed(Error error, Evidence evidence) noexcept {
+    failure_ = Reason{.evidence = evidence, .observed = 0U, .expected = 0U};
+    return error;
+  }
+
   Port& port_;
+  Reason failure_{};
 };
 
 } // namespace detail

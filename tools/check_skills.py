@@ -31,8 +31,9 @@ CONTEXT = "docs/agent-context.md"
 MAX_LINES = 250
 # Present in the template, removed when a repository is scaffolded from it (scaffold.py TEMPLATE_ONLY).
 TEMPLATE_ONLY = ("tools/setup.py", "tools/scaffold.py", "tools/scaffold")
-# A repository's own optional file, which the checks read when it exists (the exceptions of tools/check_layout.py).
-OPTIONAL = ("tools/layout.yml",)
+# Optional files: the repository's own exceptions (tools/check_layout.py), read when it exists, and the error
+# decoder generator, which a driver has and a library does not (scaffold.py LIBRARY_REMOVE).
+OPTIONAL = ("tools/layout.yml", "tools/gen_decode.py")
 SKILL_LINK = re.compile(r"\.claude/skills/([a-z0-9-]+)/SKILL\.md")
 TOOLS = re.compile(r"(?<![\w/.-])(tools/[A-Za-z0-9_.][A-Za-z0-9_./-]*)([<*{$\[]?)")
 LINK = re.compile(r"\]\(([^)\s]+)\)")

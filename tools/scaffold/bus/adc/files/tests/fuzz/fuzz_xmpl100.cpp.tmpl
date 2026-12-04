@@ -138,20 +138,24 @@ private:
 
 using Driver = xmpl100::XMPL100<FuzzPort>;
 
-/// The errors this driver returns; `Timeout`, `Crc` and `Busy` never.
+/// The errors this driver returns; `Timeout`, `DeviceIdMismatch`, `Crc`, `Busy`, `DeviceFault` and
+/// `InvalidReply` never.
 bool KnownError(Error e) noexcept {
   switch (e) {
   case Error::Ok:
   case Error::NotInitialized:
   case Error::InvalidArgument:
   case Error::Bus:
-  case Error::DeviceIdMismatch:
-  case Error::DeviceFault:
+  case Error::NoDevice:
+  case Error::OutOfRange:
   case Error::Unsupported:
     return true;
   case Error::Timeout:
+  case Error::DeviceIdMismatch:
   case Error::Crc:
   case Error::Busy:
+  case Error::DeviceFault:
+  case Error::InvalidReply:
     return false;
   default:
     break;

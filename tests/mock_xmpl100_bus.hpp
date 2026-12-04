@@ -30,6 +30,8 @@ struct MockBusState {
   Xmpl100Model chip;
   bool bus_up_ok = true;  ///< EnsureInitialized() result.
   int fail_transfer = -1; ///< Fail the transfer with this index (0-based); -1 never.
+  int loopback_from = -1; ///< From the transfer with this index on, MISO is tied to MOSI: every
+                          ///< read returns what the host sent and the chip sees nothing; -1 never.
   int transfers = 0;      ///< Transfers so far.
   int bus_up_calls = 0;   ///< EnsureInitialized() calls so far.
 
@@ -38,6 +40,12 @@ struct MockBusState {
     const int index = transfers++;
     if (index == fail_transfer || len == 0 || tx == nullptr) {
       return false;
+    }
+    if (loopback_from >= 0 && index >= loopback_from) {
+      for (std::size_t i = 0; rx != nullptr && i < len; ++i) {
+        rx[i] = tx[i];
+      }
+      return true;
     }
     const bool read = (tx[0] & 0x80U) != 0;
     const auto address = static_cast<uint8_t>(tx[0] & 0x7FU);

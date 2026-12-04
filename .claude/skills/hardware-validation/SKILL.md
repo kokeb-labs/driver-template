@@ -127,9 +127,9 @@ README, directly under the other badges (the badge text and colour follow the le
 ```
 
 Keep only the line for the current level. The README's **Status** row says the same thing in words (section 5).
-`python3 tools/check_hardware.py` (part of the preflight) checks that the level and the safety class are valid, that the badge matches it,
-and that H1 and H2 name an existing rig document with the required headings. Release the badge change in the same
-pull request as the evidence.
+`python3 tools/check_hardware.py` (part of the preflight) checks that the level and the safety class are valid, that
+the badge matches it, and that H1 and H2 name an existing rig document with the required headings. Release the badge
+change in the same pull request as the evidence.
 
 Labels (`.github/labels.yml`; `kokeb_org.py --apply` creates them):
 

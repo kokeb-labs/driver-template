@@ -3,7 +3,7 @@ name: MISRA
 
 # MISRA C++:2023 and the handbook's C++20 profile (KB-CPP20) on traced host and Cortex-M builds of every
 # translation unit: the CodeQL coding-standards pack, the profile pack, and clang-tidy's and cppcheck's validated
-# checks, against the handbook's compliance matrix and deviation records (handbook docs/standards/misra.md).
+# checks, against the handbook's compliance matrix and deviation records (handbook standards/misra/).
 # Deviations of this repository are in docs/deviations.yml.
 on:
   workflow_call:

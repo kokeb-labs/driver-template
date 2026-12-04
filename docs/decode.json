@@ -1,0 +1,218 @@
+{
+  "generated_by": "tools/gen_decode.py: do not edit",
+  "name": "xmpl100",
+  "version": "0.1.0",
+  "error": {
+    "0": {
+      "name": "Ok",
+      "doc": "The call succeeded."
+    },
+    "1": {
+      "name": "NotInitialized",
+      "doc": "`EnsureInitialized()` has not succeeded, or `Deinitialize()` ran since."
+    },
+    "2": {
+      "name": "InvalidArgument",
+      "doc": "An argument or a `Config` field is out of range; nothing was sent."
+    },
+    "3": {
+      "name": "Bus",
+      "doc": "A port hook returned `false`."
+    },
+    "4": {
+      "name": "Timeout",
+      "doc": "The chip did not finish a reset or a conversion in the allowed time."
+    },
+    "5": {
+      "name": "DeviceIdMismatch",
+      "doc": "CHIP_ID read the same other value twice: another part answers."
+    },
+    "6": {
+      "name": "Crc",
+      "doc": "The CRC-8 of a temperature read did not match (CONFIG.CRC_EN = 1)."
+    },
+    "7": {
+      "name": "Busy",
+      "doc": "The chip is converting: a one-shot is pending or continuous mode runs."
+    },
+    "8": {
+      "name": "DeviceFault",
+      "doc": "STATUS.FAULT is set: the sensing element is open or shorted."
+    },
+    "9": {
+      "name": "Unsupported",
+      "doc": "The hook or silicon feature this call needs is absent."
+    },
+    "10": {
+      "name": "NoDevice",
+      "doc": "No valid answer: a stuck, floating or looped line, by the anchor."
+    },
+    "11": {
+      "name": "InvalidReply",
+      "doc": "An answer that breaks the protocol (reserved bits, unstable reads)."
+    },
+    "12": {
+      "name": "OutOfRange",
+      "doc": "A valid reply holds a value outside the datasheet's range."
+    },
+    "16": {
+      "name": "UnexpectedReset",
+      "doc": "STATUS.POR is set: the chip reset since the start (brown-out)."
+    }
+  },
+  "evidence": {
+    "0": {
+      "name": "None",
+      "doc": "No reply was involved: a caller mistake or a state error. 0 / 0."
+    },
+    "1": {
+      "name": "PortFailure",
+      "doc": "A port hook returned failure. The port's code, or 0 / 0."
+    },
+    "2": {
+      "name": "NoAck",
+      "doc": "An address was not acknowledged (I2C NACK, CAN no ACK). Port code / 0."
+    },
+    "3": {
+      "name": "Silence",
+      "doc": "No byte or frame arrived in the window. Bytes received / bytes wanted."
+    },
+    "4": {
+      "name": "LineLow",
+      "doc": "An all-zero reply the anchor rules out. Raw reply / anchor."
+    },
+    "5": {
+      "name": "LineHigh",
+      "doc": "An all-ones reply the anchor rules out. Raw reply / anchor."
+    },
+    "6": {
+      "name": "Loopback",
+      "doc": "The reply equals what the host just sent. Raw reply / sent frame."
+    },
+    "7": {
+      "name": "Repeat",
+      "doc": "Reads that must differ were equal. Value / value it had to leave."
+    },
+    "8": {
+      "name": "Checksum",
+      "doc": "A CRC, sum or parity mismatch. Received / computed."
+    },
+    "9": {
+      "name": "Structure",
+      "doc": "Sync, echo, length or reserved bits wrong. Field read / field required."
+    },
+    "10": {
+      "name": "Identity",
+      "doc": "A valid, stable reply with another identity. ID read / ID expected."
+    },
+    "11": {
+      "name": "ReadBack",
+      "doc": "A written value or commanded change was not read back. Read / written."
+    },
+    "12": {
+      "name": "Range",
+      "doc": "A value outside the datasheet window, or a reserved code. Raw / limit."
+    },
+    "13": {
+      "name": "Unstable",
+      "doc": "Reads that must agree did not. Last read / first read (or spread / limit)."
+    },
+    "14": {
+      "name": "ChipStatus",
+      "doc": "The chip itself reported an error (fault or status bits). Status / 0."
+    },
+    "15": {
+      "name": "Wait",
+      "doc": "A chip-side event never came (with `Error::Timeout`). Last status / mask."
+    }
+  },
+  "context": [
+    {
+      "field": "observed",
+      "type": "uint32_t",
+      "doc": "The field that decided it: ID, raw reply, CRC received, raw value."
+    },
+    {
+      "field": "expected",
+      "type": "uint32_t",
+      "doc": "What was due: ID, anchor, CRC computed, value written, limit."
+    },
+    {
+      "field": "where",
+      "type": "uint16_t",
+      "doc": "Datasheet register or command number; `kNoRegister` for none."
+    },
+    {
+      "field": "sequence",
+      "type": "uint16_t",
+      "doc": "+1 on every recorded failure; wraps and skips 0; 0 = never failed."
+    },
+    {
+      "field": "error",
+      "type": "uint8_t",
+      "doc": "The driver's `Error` value."
+    },
+    {
+      "field": "evidence",
+      "type": "uint8_t",
+      "doc": "The `Evidence` value."
+    },
+    {
+      "field": "attempts",
+      "type": "uint8_t",
+      "doc": "Transfers tried for this failure (1 = no repeat)."
+    },
+    {
+      "field": "reserved",
+      "type": "uint8_t",
+      "doc": "Always 0."
+    }
+  ],
+  "no_register": "0xFFFF",
+  "registers": {
+    "0x00": {
+      "name": "CHIP_ID",
+      "doc": "always 0xA1."
+    },
+    "0x01": {
+      "name": "REV_ID",
+      "doc": "0x10 revision A, 0x20 revision B."
+    },
+    "0x02": {
+      "name": "STATUS",
+      "doc": "see the kStatus* bits. Read clears POR."
+    },
+    "0x03": {
+      "name": "CTRL",
+      "doc": "mode, alert, START and SOFT_RESET."
+    },
+    "0x04": {
+      "name": "CONFIG",
+      "doc": "ODR, averaging, CRC enable."
+    },
+    "0x05": {
+      "name": "TEMP_MSB",
+      "doc": "result bits 15..8, two's complement."
+    },
+    "0x06": {
+      "name": "TEMP_LSB",
+      "doc": "result bits 7..0. Read clears DRDY."
+    },
+    "0x07": {
+      "name": "TEMP_CRC",
+      "doc": "CRC-8 of TEMP_MSB, TEMP_LSB; 0 when CRC_EN = 0."
+    },
+    "0x08": {
+      "name": "ALERT_HIGH",
+      "doc": ", bits 15..8; LSB at 0x09."
+    },
+    "0x0A": {
+      "name": "ALERT_LOW",
+      "doc": ", bits 15..8; LSB at 0x0B."
+    },
+    "0x0C": {
+      "name": "OFFSET",
+      "doc": "signed, 1/16 °C per count."
+    }
+  }
+}

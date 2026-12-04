@@ -3,8 +3,8 @@
 <!-- scaffold:agents-intro -->
 driver-template is the Kokeb Labs template for chip drivers and libraries, with a complete example driver for the
 XMPL100, a fictional example sensor on SPI. It follows the
-[Kokeb Labs engineering standard](https://github.com/kokeb-labs/.github/blob/main/standards/README.md)
-(agents: `standards/agents.md`, drivers: `standards/driver.md`).
+[Kokeb Labs handbook](https://kokeb-labs.github.io/handbook/)
+(agents: [Agents](https://kokeb-labs.github.io/handbook/standards/agents/), drivers: [Driver](https://kokeb-labs.github.io/handbook/standards/driver/)).
 <!-- /scaffold:agents-intro -->
 
 ## Start here
@@ -16,9 +16,11 @@ layout, the standing rules, the known pitfalls with their fixes, and when to sto
 ## Layout
 
 - `inc/`, `src/`: the driver, one source per header with the same stem (`tools/check_layout.py`); SDK code only in
-  `src/boundary/`, one file per component. `inc/xmpl100.hpp` is the umbrella header, `src/xmpl100.ipp` the implementation,
-  `inc/xmpl100_spi_interface.hpp` the port, `inc/xmpl100_types.hpp` errors and config, `inc/xmpl100_detail.hpp`
-  the compile-time helpers (typed integer literals, exact hook probes, typed register fields, enumeration checks).
+  `src/boundary/`, one file per component. `inc/xmpl100.hpp` is the umbrella header, `src/xmpl100.ipp` the
+  implementation, `inc/xmpl100_spi_interface.hpp` the port, `inc/xmpl100_types.hpp` errors and config,
+  `inc/xmpl100_error_types.hpp` the shared failure vocabulary (`Evidence`, `ErrorContext`, the line-pattern helpers),
+  `inc/xmpl100_detail.hpp` the compile-time helpers (typed integer literals, exact hook probes, typed register
+  fields, enumeration checks).
 - `tests/`: host tests over the register model `tests/mock_xmpl100.hpp`, `tests/compile_fail/`, `tests/docs/`
   (every code block on the site), `tests/install_consumer/`.
 - `docs/`: the site pages (`docs/.nav.yml` orders them). `docs/datasheets.yml` records the datasheet the driver
@@ -75,7 +77,12 @@ application supplies (`inc/xmpl100_spi_interface.hpp`). `docs/architecture.md` d
   `xmpl100::detail` only, never by an inline `requires` expression.
 - Code follows the handbook's C++20 profile (KB-CPP20): ISO C++20 with no extensions, nothing from C++23, spans
   for buffers, masked shifts, `uint32_t` bit work, bounded loops, `[[nodiscard]]` error types.
-- `Error` keeps the base set at values 0 to 9; chip-specific values start at 16 and each is returned somewhere.
+- `Error` keeps the base set at values 0 to 12 (13 to 15 reserved); chip-specific values start at 16 and each is
+  returned somewhere. Every failure goes through the one failure helper `fail()`, which fills `LastErrorContext()`
+  with the `Evidence`, the register and the observed and expected fields; a success never touches it.
+- A constant reply (all zeros, all ones, the read fill echoed) is evidence only against an anchor; check the line
+  pattern before the CRC, confirm a suspicious legal value with one anchor read, and give `DeviceIdMismatch` only
+  for the same wrong ID twice (`docs/recurring-defects.md` RD-03).
 - Every fallible call returns `Result<T>`; every port failure propagates. The constructor stores the configuration
   with no I/O; `EnsureInitialized()` is the only start-up call, and every I/O call returns `NotInitialized` before it
   has succeeded.

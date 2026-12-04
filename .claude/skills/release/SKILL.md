@@ -5,9 +5,10 @@ description: Prepare and tag a release candidate, then the final release, follow
 
 # Release
 
-The rule is `standards/release.md`; the per-repository list is `standards/checklists/release.md`. Agents
-prepare; a maintainer pushes tags unless the owner said otherwise in this session. The final `vX.Y.Z` tag is always
-the owner's. A new driver's first publication and its first candidate follow the `publish-driver` skill.
+The rule is the handbook's [Release](https://kokeb-labs.github.io/handbook/standards/release/) page; the
+per-repository list is its [release checklist](https://kokeb-labs.github.io/handbook/standards/checklists/release/).
+Agents prepare; a maintainer pushes tags unless the owner said otherwise in this session. The final `vX.Y.Z` tag is
+always the owner's. A new driver's first publication and its first candidate follow the `publish-driver` skill.
 
 ## 1. Before
 
@@ -29,15 +30,19 @@ the owner's. A new driver's first publication and its first candidate follow the
 2. Set `PROJECT_NUMBER` in `_config/Doxyfile` to the same `X.Y.Z` (without `-rc.N`); the CTest
    `xmpl100_version_copy_*` test fails until it matches. (There is no `idf_component.yml`: ESP-IDF projects use
    the repository root as a component, and the version comes from the git tag.)
-3. Move `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and leave an empty `## [Unreleased]` above it.
-4. Run the `verify` skill; the install-consumer test proves `find_package(xmpl100)` and `xmpl100::xmpl100`.
-5. Open the PR titled `Release vX.Y.Z` with the release checklist pasted in. It is squash-merged.
+3. A driver regenerates its error decoder file: `python3 -I tools/gen_decode.py` writes `docs/decode.json` (the
+   `Error` and `Evidence` names, the `ErrorContext` layout, the registers and the version) from the headers; commit
+   it. CI fails while it is out of date. Attach it to the GitHub Release in section 3.
+4. Move `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and leave an empty `## [Unreleased]` above it.
+5. Run the `verify` skill; the install-consumer test proves `find_package(xmpl100)` and `xmpl100::xmpl100`.
+6. Open the PR titled `Release vX.Y.Z` with the release checklist pasted in. It is squash-merged.
 
 ## 3. Release candidate
 
 1. Tag the merge commit on `main`: `git tag -a vX.Y.Z-rc.1 -m "vX.Y.Z-rc.1"` and push the tag (maintainer).
-2. `release.yml` creates the GitHub Release; set its body to the changelog section and start it with the hardware
-   wording for the driver's level (`hardware-validation` skill, section 5): H0 says **not hardware-verified**.
+2. `release.yml` creates the GitHub Release; attach `docs/decode.json` to it, and set its body to the changelog
+   section and start it with the hardware wording for the driver's level (`hardware-validation` skill, section 5):
+   H0 says **not hardware-verified**.
 3. Bench it: an agent with a rig reaches H1, a hardware engineer H2 (`hardware-validation`); a result raises the level
    in `driver.yml`, the README badge and the next candidate's text, never the text of a tag already pushed.
 

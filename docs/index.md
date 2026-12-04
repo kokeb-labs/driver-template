@@ -162,7 +162,7 @@ int read_board_temperature(MyPort& port, float& celsius) {
   xmpl100::XMPL100<MyPort> sensor(port); // no I/O yet
 
   if (auto r = sensor.EnsureInitialized(); !r) { // 1. bus up, reset, CHIP_ID, Config{}
-    return static_cast<int>(r.error); //    Bus, Timeout or DeviceIdMismatch: check wiring
+    return static_cast<int>(r.error);            //    Bus, Timeout or NoDevice: check wiring
   }
   const auto t = sensor.ReadTemperatureC(); // 2. latest continuous result
   if (!t) {
@@ -201,8 +201,8 @@ reset sequence, the chip-ID check, register framing, unit conversion, CRC checks
 
 - **One object per chip.** `XMPL100<YourPort>` takes a reference to your port and does no I/O until
   `EnsureInitialized()`. See [API guide](api-guide.md).
-- **Errors you can act on.** Every call returns `Result<T>` with an `Error` such as `Bus`, `Timeout` or
-  `DeviceIdMismatch`. See [API guide](api-guide.md#handle-errors).
+- **Errors you can act on.** Every call returns `Result<T>` with an `Error` such as `Bus`, `NoDevice` or
+  `DeviceIdMismatch`, and `LastErrorContext()` says why. See [API guide](api-guide.md#handle-errors).
 - **Datasheet defaults.** `Config{}` holds the chip's reset values, with units in the field names, plus three
   presets. See [Configuration](configuration.md).
 - **Zero-overhead portability.** The port is a CRTP class checked by a concept: the bus hooks and a delay, plus

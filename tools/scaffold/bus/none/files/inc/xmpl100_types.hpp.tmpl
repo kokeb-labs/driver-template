@@ -12,6 +12,7 @@
 
 #include <cstdint>
 
+#include "xmpl100_error_types.hpp"
 #include "xmpl100_version.h"
 
 /** @brief The XMPL100 driver: everything it declares lives here; internals in `detail`. */
@@ -24,8 +25,9 @@ namespace xmpl100 {
  */
 
 /**
- * @brief Why a call failed. Values 0 to 9 are the shared base set; chip-specific values start
- * at 16.
+ * @brief Why a call failed. Values 0 to 12 are the shared base set (13 to 15 reserved for it);
+ * chip-specific values start at 16. Every failure also leaves an `ErrorContext` behind
+ * (`XMPL100::LastErrorContext()`).
  *
  * A part without a data bus has no protocol, so `Timeout`, `Crc` and `Busy` are never returned.
  */
@@ -35,14 +37,16 @@ enum class [[nodiscard]] Error : uint8_t {
   InvalidArgument = 2,  ///< A `Config` field is out of range; nothing was read.
   Bus = 3,              ///< A pin read or write of the port failed.
   Timeout = 4,          ///< Not returned by this driver.
-  DeviceIdMismatch = 5, ///< OUT did not show the power-on self-test pulse: no part, or OUT not
-                        ///< wired (checked only when the port drives SHDN_N).
+  DeviceIdMismatch = 5, ///< Not returned by this driver: the part has no identity to read.
   Crc = 6,              ///< Not returned by this driver.
   Busy = 7,             ///< Not returned by this driver.
   DeviceFault = 8,      ///< OUT changed between the samples of one reading: a floating line or a
                         ///< missing pull-up.
   Unsupported =
       9, ///< The feature needs a port hook that is absent (`Sleep()` without `GpioSet()`).
+  NoDevice = 10,     ///< OUT showed no power-on self-test pulse: no part, or OUT not wired.
+  InvalidReply = 11, ///< Not returned by this driver.
+  OutOfRange = 12,   ///< Not returned by this driver.
 };
 
 /**
@@ -72,6 +76,12 @@ constexpr const char* ToString(Error error) noexcept {
     return "DeviceFault";
   case Error::Unsupported:
     return "Unsupported";
+  case Error::NoDevice:
+    return "NoDevice";
+  case Error::InvalidReply:
+    return "InvalidReply";
+  case Error::OutOfRange:
+    return "OutOfRange";
   default:
     break;
   }

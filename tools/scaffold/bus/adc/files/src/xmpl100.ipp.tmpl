@@ -23,15 +23,15 @@ Result<void> XMPL100<Port>::EnsureInitialized() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::initialize() noexcept {
   if (Validate(config_) != Error::Ok) {
-    return Result<void>::Failure(Error::InvalidArgument);
+    return fail<void>(Error::InvalidArgument, Evidence::None, 0U, 0U);
   }
   if (!port_.EnsureInitialized()) {
     detail::Log(port_, LogLevel::Error, "xmpl100: the port could not bring the ADC up");
-    return Result<void>::Failure(Error::Bus);
+    return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
   }
   if constexpr (detail::HasGpioSet<Port>) {
     if (!port_.GpioSet(CtrlPin::Enable, GpioSignal::ACTIVE)) {
-      return Result<void>::Failure(Error::Bus);
+      return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
     }
   }
   detail::DelayUs(port_, kPowerOnTimeUs); // t_ON: the output settles after power-up
@@ -39,9 +39,15 @@ Result<void> XMPL100<Port>::initialize() noexcept {
   if (!mv) {
     return Result<void>::Failure(mv.error);
   }
-  if ((mv.value < kOutputMinMv) || (mv.value > kOutputMaxMv)) {
-    detail::Log(port_, LogLevel::Error, "xmpl100: output outside the sensor range: no sensor?");
-    return Result<void>::Failure(Error::DeviceIdMismatch);
+  // An analog part has no identity: an output at or past a rail is a missing sensor or an open
+  // channel, never a wrong part.
+  if (mv.value < kOutputMinMv) {
+    detail::Log(port_, LogLevel::Error, "xmpl100: output below the sensor range: no sensor?");
+    return fail(Error::NoDevice, Evidence::LineLow, mv.value, kOutputMinMv);
+  }
+  if (mv.value > kOutputMaxMv) {
+    detail::Log(port_, LogLevel::Error, "xmpl100: output above the sensor range: no sensor?");
+    return fail(Error::NoDevice, Evidence::LineHigh, mv.value, kOutputMaxMv);
   }
   return Result<void>::Success();
 }
@@ -54,7 +60,7 @@ Result<void> XMPL100<Port>::Deinitialize() noexcept {
   initialized_ = false;
   if constexpr (detail::HasGpioSet<Port>) {
     if (!port_.GpioSet(CtrlPin::Enable, GpioSignal::INACTIVE)) {
-      return Result<void>::Failure(Error::Bus);
+      return fail<void>(Error::Bus, Evidence::PortFailure, 0U, 0U);
     }
   }
   return Result<void>::Success();
@@ -63,10 +69,10 @@ Result<void> XMPL100<Port>::Deinitialize() noexcept {
 template <SpiPort Port>
 Result<void> XMPL100<Port>::Sleep() noexcept {
   if (!initialized_) {
-    return Result<void>::Failure(Error::NotInitialized);
+    return fail<void>(Error::NotInitialized, Evidence::None, 0U, 0U);
   }
   if constexpr (!detail::HasGpioSet<Port>) {
-    return Result<void>::Failure(Error::Unsupported);
+    return fail<void>(Error::Unsupported, Evidence::None, 0U, 0U);
   } else {
     return Deinitialize();
   }
@@ -75,14 +81,16 @@ Result<void> XMPL100<Port>::Sleep() noexcept {
 template <SpiPort Port>
 Result<uint32_t> XMPL100<Port>::ReadVoltageMv() noexcept {
   if (!initialized_) {
-    return Result<uint32_t>::Failure(Error::NotInitialized);
+    return fail<uint32_t>(Error::NotInitialized, Evidence::None, 0U, 0U);
   }
   const auto mv = readAveraged();
   if (!mv) {
     return mv;
   }
   if ((mv.value < kOutputMinMv) || (mv.value > kOutputMaxMv)) {
-    return Result<uint32_t>::Failure(Error::DeviceFault);
+    // Not a measurement: reported, never clamped.
+    const uint32_t limit = (mv.value < kOutputMinMv) ? kOutputMinMv : kOutputMaxMv;
+    return fail<uint32_t>(Error::OutOfRange, Evidence::Range, mv.value, limit);
   }
   return mv;
 }
@@ -100,7 +108,7 @@ Result<float> XMPL100<Port>::ReadTemperatureC() noexcept {
 template <SpiPort Port>
 Result<uint32_t> XMPL100<Port>::ReadRawVoltageMv() noexcept {
   if (!initialized_) {
-    return Result<uint32_t>::Failure(Error::NotInitialized);
+    return fail<uint32_t>(Error::NotInitialized, Evidence::None, 0U, 0U);
   }
   return readOnce();
 }
@@ -109,7 +117,7 @@ template <SpiPort Port>
 Result<uint32_t> XMPL100<Port>::readOnce() noexcept {
   uint32_t mv = 0U;
   if (!port_.ReadVoltageMv(config_.channel, mv)) {
-    return Result<uint32_t>::Failure(Error::Bus);
+    return fail<uint32_t>(Error::Bus, Evidence::PortFailure, 0U, 0U);
   }
   last_mv_ = mv;
   return Result<uint32_t>::Success(mv);
@@ -130,6 +138,22 @@ Result<uint32_t> XMPL100<Port>::readAveraged() noexcept {
     }
   }
   return Result<uint32_t>::Success(static_cast<uint32_t>(sum / static_cast<uint64_t>(samples)));
+}
+
+template <SpiPort Port>
+template <typename T>
+Result<T> XMPL100<Port>::fail(Error error, Evidence evidence, uint32_t observed,
+                              uint32_t expected) noexcept {
+  // The only writer of last_error_: one 16-byte record per failure, nothing on success. The part
+  // has no registers, so `where` stays kNoRegister.
+  last_error_.observed = observed;
+  last_error_.expected = expected;
+  last_error_.where = kNoRegister;
+  last_error_.sequence = detail::NextSequence(last_error_.sequence);
+  last_error_.error = detail::ToUnderlying(error);
+  last_error_.evidence = detail::ToUnderlying(evidence);
+  last_error_.attempts = 1U;
+  return Result<T>::Failure(error);
 }
 
 } // namespace xmpl100

@@ -1,6 +1,6 @@
 # Contributing
 
-This repository follows the [Kokeb Labs engineering standard](https://github.com/kokeb-labs/.github/tree/main/standards)
+This repository follows the [Kokeb Labs handbook](https://kokeb-labs.github.io/handbook/)
 and the organisation's [CONTRIBUTING.md](https://github.com/kokeb-labs/.github/blob/main/CONTRIBUTING.md). This page is
 the short version for this repository.
 

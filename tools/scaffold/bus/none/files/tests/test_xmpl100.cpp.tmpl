@@ -45,7 +45,7 @@ TEST_CASE("After a failed start, EnsureInitialized starts again; Deinitialize re
   FullPort port;
   port.state.present = false;
   xmpl100::XMPL100<FullPort> sw(port);
-  CHECK_EQ(sw.EnsureInitialized().error, Error::DeviceIdMismatch);
+  CHECK_EQ(sw.EnsureInitialized().error, Error::NoDevice);
   CHECK(!sw.IsInitialized());
   const int failed = port.state.transfers;
   CHECK_EQ(sw.ReadOutput().error, Error::NotInitialized);
@@ -81,11 +81,13 @@ TEST_CASE("With GpioSet, EnsureInitialized power-cycles the part and checks the 
   CHECK(!over.value);
 }
 
-TEST_CASE("No self-test pulse is DeviceIdMismatch") {
+TEST_CASE("No self-test pulse is NoDevice: OUT never rose") {
   FullPort port;
   port.state.present = false;
   xmpl100::XMPL100<FullPort> sw(port);
-  CHECK_EQ(sw.EnsureInitialized().error, Error::DeviceIdMismatch);
+  CHECK_EQ(sw.EnsureInitialized().error, Error::NoDevice);
+  CHECK_EQ(sw.LastErrorContext().evidence, static_cast<uint8_t>(xmpl100::Evidence::LineLow));
+  CHECK_EQ(sw.LastErrorContext().sequence, 1U);
   CHECK(!sw.IsInitialized());
 }
 
@@ -127,6 +129,7 @@ TEST_CASE("An unstable OUT is DeviceFault; one sample cannot see it") {
   REQUIRE(sw.EnsureInitialized().ok());
   port.state.unstable = true;
   CHECK_EQ(sw.ReadOutput().error, Error::DeviceFault);
+  CHECK_EQ(sw.LastErrorContext().evidence, static_cast<uint8_t>(xmpl100::Evidence::Unstable));
   xmpl100::XMPL100<MinimalPort> fast(port, xmpl100::FastPreset());
   REQUIRE(fast.EnsureInitialized().ok());
   CHECK(fast.ReadOutput().ok());
