@@ -48,7 +48,7 @@ version bump (a minor bump before 1.0).
 
 - **Floor compilers.** The rate-helper test built its out-of-range enum values with `std::bit_cast`, which GCC 10
   and Clang 13 (the floors `driver.yml` promises) do not have, so the weekly floor-compiler run failed. It now uses
-  `static_cast`, which is defined for an enumeration with a fixed underlying type.
+  a small `std::memcpy` helper, which every supported compiler has.
 - The docs publish runs only on main and on `v*` tags: a scaffolded repository's `deploy` was `true` on every push,
   so a push to a `release/*` branch failed the docs job ("publishes only from main or a tag"). Pull requests never
   publish, as before.
