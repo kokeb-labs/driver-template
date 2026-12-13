@@ -30,7 +30,7 @@ a source: take facts from the datasheet and write the driver from them (the `dat
    Also search by part-number stem and vendor: `gh search code --owner kokeb-labs-drivers '<stem>'`. A private
    repository you cannot read is not a gap in the survey: say "unreadable" and put the question to the owner.
 2. **The port contract.** A driver stands on its own: it declares the hooks it needs from its platform port as
-   concepts in its own header (see `inc/xmpl100.hpp`) and takes the port as a template parameter. Read how two
+   concepts in its own main header under `inc/` and takes the port as a template parameter. Read how two
    drivers of the organisation on the same bus declare theirs, and reuse their hook names and signatures.
 3. **Comparable open-source drivers.** `gh search repos '<part number>' --limit 20 --json fullName,description,license,pushedAt,stargazersCount`
    and the same with the family stem. Add the vendor's own reference driver and the major embedded frameworks'
