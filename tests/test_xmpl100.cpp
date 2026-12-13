@@ -5,7 +5,7 @@
  * @brief Driver behaviour over the register model: lifecycle, configuration, measurement, port
  * hooks.
  */
-#include <bit>
+#include <cstring>
 #include <limits>
 
 #include "mock_xmpl100.hpp"
@@ -456,11 +456,23 @@ TEST_CASE(
 // --- Compile-time helpers (handbook C++20 profile)
 // ------------------------------------------------------------------------------
 
+namespace {
+/// The enumeration value a raw register byte gives, enumerator or not (std::bit_cast for the floor
+/// compilers, GCC 10 and Clang 13, which do not have it).
+template <typename Enum>
+Enum EnumFromRawByte(uint8_t raw) {
+  static_assert(sizeof(Enum) == sizeof(raw), "a one-byte enumeration");
+  Enum value{};
+  std::memcpy(&value, &raw, sizeof(value));
+  return value;
+}
+} // namespace
+
 TEST_CASE("The rate helpers keep their shifts in range for any value an enumeration can hold") {
   // A raw byte that is not an enumerator, as a corrupt register or a bad cast would give: the masks
   // make the shift defined (KB-CPP20-020).
-  const auto avg = std::bit_cast<xmpl100::Averaging>(uint8_t{0xFFU});
-  const auto odr = std::bit_cast<xmpl100::OutputDataRate>(uint8_t{0xFFU});
+  const auto avg = EnumFromRawByte<xmpl100::Averaging>(uint8_t{0xFFU});
+  const auto odr = EnumFromRawByte<xmpl100::OutputDataRate>(uint8_t{0xFFU});
   CHECK_EQ(xmpl100::SamplesPerResult(avg), 8U);
   CHECK_EQ(xmpl100::PeriodUs(odr), 1000000U >> 7U);
   CHECK_EQ(xmpl100::SamplesPerResult(xmpl100::Averaging::X4), 4U);
