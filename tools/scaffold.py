@@ -169,6 +169,7 @@ LIBRARY_REMOVE = [
     "docs/language-standard.md",  # the block lives in driver.yml, which a library does not have
     "docs/porting.md",
     "docs/troubleshooting.md",
+    "docs/learn.md",  # the driver's learning path: its figures and pages are the driver's, not a library's
     "examples/esp32/main/esp32_xmpl100_port.hpp",
     "examples/esp32/main/xmpl100_basic_example.cpp",
     "examples/host/host_xmpl100_port.hpp",

@@ -8,6 +8,11 @@ version bump (a minor bump before 1.0).
 
 ### Added
 
+- **Learn page.** `docs/learn.md`, first under Get started: the chip in one paragraph, how the driver is built, one
+  call followed step by step (the read-call figure, which the docs theme turns into a step-through), a reading path
+  through the site's own pages, how far the driver has been checked on hardware, and a filterable list of the words
+  the site uses. A library scaffold leaves it out.
+
 - **Error context and reply validity.** Three base `Error` values, the same in every driver: `NoDevice` (10, a
   stuck, floating or looped line the anchor rules out), `InvalidReply` (11) and `OutOfRange` (12); 13 to 15 are
   reserved. `inc/xmpl100_error_types.hpp` holds the shared vocabulary: `Evidence` (16 fixed values), the 16-byte
