@@ -208,6 +208,9 @@ Result<void> XMPL100<Port>::WaitDataReady() noexcept {
                                   ? config_.conversion_timeout_ms
                                   : kConversionTimeoutMaxMs;
   const uint32_t polls = timeout_ms + 1U;
+  // Named, not passed as a literal: the floor clang fails to link a consteval operator called
+  // inside the argument list here.
+  constexpr uint32_t kPollPeriodUs = 1000_u32;
   for (uint32_t poll = 0U; poll < polls; ++poll) {
     const auto status = ReadStatus();
     if (!status) {
@@ -220,7 +223,7 @@ Result<void> XMPL100<Port>::WaitDataReady() noexcept {
     if (status.value.data_ready) {
       return Result<void>::Success();
     }
-    detail::DelayUs(bus_.GetPort(), 1000_u32);
+    detail::DelayUs(bus_.GetPort(), kPollPeriodUs);
   }
   // A line stuck low reads STATUS 0x00 for ever, like a conversion that never ends: confirm that
   // the chip answers before calling it a timeout (one CHIP_ID read, only on this path).

@@ -9,6 +9,8 @@ version bump (a minor bump before 1.0).
 ### Fixed
 
 - A port hook with the wrong parameters is now a compile error instead of being treated as absent.
+- The host tests link again with the floor clang: `WaitDataReady()` names the poll period instead of passing a
+  `consteval` literal in the argument list.
 
 ### Added
 
