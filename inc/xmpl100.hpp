@@ -35,7 +35,7 @@ namespace detail {
 /// The port declares something called `GpioSet` (used to reject a misdeclared hook).
 template <typename Port>
 concept DeclaresGpioSet =
-    requires(Port& port) { port.GpioSet(CtrlPin::Reset, GpioSignal::ACTIVE); };
+    requires { &Port::GpioSet; } || requires(Port& port) { port.GpioSet(CtrlPin::Reset, GpioSignal::ACTIVE); };
 
 /// The port drives control pins: `bool GpioSet(CtrlPin, GpioSignal) noexcept`.
 template <typename Port>
@@ -44,7 +44,8 @@ concept HasGpioSet =
 
 /// The port declares something called `DelayUs`.
 template <typename Port>
-concept DeclaresDelayUs = requires(Port& port) { port.DelayUs(1_u32); };
+concept DeclaresDelayUs =
+    requires { &Port::DelayUs; } || requires(Port& port) { port.DelayUs(1_u32); };
 
 /// The port waits: `void DelayUs(uint32_t us) noexcept`. A narrower parameter would truncate long
 /// waits.
@@ -53,7 +54,8 @@ concept HasDelayUs = requires { ExactHook<Port, void(uint32_t) noexcept>::Take(&
 
 /// The port declares something called `Log`.
 template <typename Port>
-concept DeclaresLog = requires(Port& port) { port.Log(LogLevel::Info, ""); };
+concept DeclaresLog =
+    requires { &Port::Log; } || requires(Port& port) { port.Log(LogLevel::Info, ""); };
 
 /// The port takes log lines: `void Log(LogLevel, const char* message) noexcept`.
 template <typename Port>
