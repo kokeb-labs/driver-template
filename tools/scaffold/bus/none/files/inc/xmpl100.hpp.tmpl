@@ -28,8 +28,9 @@ namespace detail {
 
 /// The port declares something called `GpioSet` (used to reject a misdeclared hook).
 template <typename Port>
-concept DeclaresGpioSet =
-    requires { &Port::GpioSet; } || requires(Port& port) { port.GpioSet(CtrlPin::Enable, GpioSignal::ACTIVE); };
+concept DeclaresGpioSet = requires { &Port::GpioSet; } || requires(Port& port) {
+  port.GpioSet(CtrlPin::Enable, GpioSignal::ACTIVE);
+};
 
 /// The port drives control pins: `bool GpioSet(CtrlPin, GpioSignal) noexcept`.
 template <typename Port>
