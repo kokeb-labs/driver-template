@@ -6,6 +6,10 @@ version bump (a minor bump before 1.0).
 
 ## [Unreleased]
 
+### Fixed
+
+- A port hook with the wrong parameters is now a compile error instead of being treated as absent.
+
 ### Added
 
 - **Error context and reply validity.** Three base `Error` values, the same in every driver: `NoDevice` (10, a
