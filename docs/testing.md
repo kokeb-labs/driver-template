@@ -224,7 +224,7 @@ the Cortex-M preprocessor paths to CI.
 `Dockerfile.misra`: `CI_TOOLS_REF` is the commit `ru-misra.yml@v1` resolves to (`git ls-remote
 https://github.com/kokeb-labs/ci-tools v1`), `HANDBOOK_REF` the default `handbook_ref` of that workflow; the tool
 versions follow from `toolchain.json` of that commit. `Dockerfile.esp32`: `IDF_COMMIT` is the commit CI prints as
-`ESP-IDF release/v5.5 is <sha>`. Rebuild with `docker rmi kokeb-ci-misra:local kokeb-ci-esp32:local`, then run
+`ESP-IDF v5.5.7 is <sha>`. Rebuild with `docker rmi kokeb-ci-misra:local kokeb-ci-esp32:local`, then run
 `--container`.
 
 #### CodeQL licence
