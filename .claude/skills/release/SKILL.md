@@ -17,6 +17,10 @@ always the owner's. A new driver's first publication and its first candidate fol
    enabled, and only then the first `-rc.N` is tagged (`publish-driver` skill). The docs publish to `gh-pages` from
    `main` first, so a release candidate is never the first publish (section 5 says why a tag cannot be re-run to pick
    up a fix).
+   A repository with `docs/requirements.yml` also needs a complete traceability matrix of the released commit:
+   CI runs ci-tools `ru-traceability` with `junit_artifact`, and `release.yml` names its artifact in
+   `evidence_artifacts`. A finding refuses the release (it never blocks a merge); a requirement not yet approved
+   only warns.
 2. Choose the version: a breaking change bumps the minor (`0.1.x` to `0.2.0`), anything else the patch. A
    first release is always a candidate (`v0.1.0-rc.1`); `-rc.N` continues while the hardware level
    (`hardware-validation` skill) is below what the owner wants for the final release.

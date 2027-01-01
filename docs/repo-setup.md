@@ -9,6 +9,9 @@ unless given `--apply`; `--org` names the organisation (a driver lives in `kokeb
 
 ## 1. Create and scaffold
 
+The repository stays private until the owner makes it public (section 6). Its Pages site, if it has one, stays
+private until then too.
+
 ```bash
 gh repo create kokeb-labs-drivers/driver-<chip> --private --template kokeb-labs/driver-template --clone
 cd driver-<chip>
